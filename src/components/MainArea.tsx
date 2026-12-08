@@ -3076,7 +3076,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
               </button>
               <button
                 type="button"
-                className={`btn ${selection.situationText === '家屋№.より撮影' || (selection.situationText ?? '').startsWith('家屋№.') ? 'selected' : ''}`}
+                className={`btn ${selection.situationText === '家屋№より撮影' || (selection.situationText ?? '').startsWith('家屋№') ? 'selected' : ''}`}
                 onClick={() => setIsSituationHouseModalOpen(true)}
                 style={{
                   height: '38px',
@@ -3913,7 +3913,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
               </button>
               <button
                 type="button"
-                className={`btn ${selection.situationText === '家屋№.より撮影' || (selection.situationText ?? '').startsWith('家屋№.') ? 'selected' : ''}`}
+                className={`btn ${selection.situationText === '家屋№より撮影' || (selection.situationText ?? '').startsWith('家屋№') ? 'selected' : ''}`}
                 onClick={() => setIsSituationHouseModalOpen(true)}
                 style={{
                   height: '38px',
@@ -4808,7 +4808,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
               </button>
               <button
                 type="button"
-                className={`btn ${selection.situationText === '家屋№.より撮影' || (selection.situationText ?? '').startsWith('家屋№.') ? 'selected' : ''}`}
+                className={`btn ${selection.situationText === '家屋№より撮影' || (selection.situationText ?? '').startsWith('家屋№') ? 'selected' : ''}`}
                 onClick={() => setIsSituationHouseModalOpen(true)}
                 style={{
                   height: '38px',

@@ -21,7 +21,7 @@ export const SituationHouseModal: React.FC<SituationHouseModalProps> = ({
   // 状況テキストから数字部分を抽出
   const extractNumber = (text?: string): string => {
     if (!text) return '';
-    const match = text.match(/家屋№\.(\d+)より撮影/);
+    const match = text.match(/家屋№\.?(\d+)より撮影/);
     if (match) {
       // 01 -> 1 などの数値文字列、またはそのまま
       const n = parseInt(match[1], 10);
@@ -38,15 +38,15 @@ export const SituationHouseModal: React.FC<SituationHouseModalProps> = ({
 
   if (!isOpen) return null;
 
-  // ゼロパディングなし（例: 1 -> 家屋№.1より撮影、3 -> 家屋№.3より撮影）
+  // ゼロパディングなし（例: 1 -> 家屋№1より撮影、3 -> 家屋№3より撮影）
   const formatResultText = (val: string): string => {
     const trimmed = val.trim();
     if (!trimmed) {
-      return '家屋№.より撮影';
+      return '家屋№より撮影';
     }
     const n = parseInt(trimmed, 10);
     const numStr = isNaN(n) ? trimmed : `${n}`;
-    return `家屋№.${numStr}より撮影`;
+    return `家屋№${numStr}より撮影`;
   };
 
   const previewText = formatResultText(inputNumber);
@@ -312,7 +312,7 @@ export const SituationHouseModal: React.FC<SituationHouseModalProps> = ({
             backgroundColor: '#f8fafc',
           }}
         >
-          {currentSituationText && currentSituationText.startsWith('家屋№.') ? (
+          {currentSituationText && currentSituationText.startsWith('家屋№') ? (
             <button
               type="button"
               className="btn"

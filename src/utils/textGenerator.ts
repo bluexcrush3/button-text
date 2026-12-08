@@ -305,9 +305,44 @@ export function parseDamageName(name: string): { prefix: string; baseName: strin
 }
 
 /**
+ * 損傷アイテムから「数値部分(W/L)」と「プリセット/補足部分」を分離して抽出
+ */
+function splitDamageValueDetail(item: DamageItem): { numStr: string; presetText: string } {
+  const wVal = item.valueW ?? item.value ?? 0;
+  const lVal = item.valueL ?? 0;
+  const hasL = Boolean(item.hasL || lVal > 0);
+  const wPrefix = item.isLessThan ? '<' : '';
+
+  let numStr = '';
+  if (wVal > 0 && hasL) {
+    const lStr = lVal > 0 ? `${formatDamageValue(lVal)}mm` : '全長';
+    numStr = `W=${wPrefix}${formatDamageValue(wVal)}mm　L=${lStr}`;
+  } else if (wVal > 0) {
+    numStr = `W=${wPrefix}${formatDamageValue(wVal)}mm`;
+  } else if (hasL) {
+    const lStr = lVal > 0 ? `${formatDamageValue(lVal)}mm` : '全長';
+    numStr = `L=${lStr}`;
+  }
+
+  let presetText = '';
+  if (item.preset) {
+    if (item.preset === '全体') presetText = '全体';
+    else if (item.preset === '多数') presetText = '多数';
+    else if (item.preset === '全般') presetText = '全般';
+    else presetText = item.preset;
+  }
+
+  return { numStr, presetText };
+}
+
+/**
  * ダメージ項目の数値/プリセット部分をフォーマット (例: W=1.0mm　L=2.0mm、傾斜モード時は 2.5)
  */
-export function formatDamageValueDetail(item: DamageItem, isInclination: boolean = false): string {
+export function formatDamageValueDetail(
+  item: DamageItem,
+  isInclination: boolean = false,
+  presetSeparator: string = '/'
+): string {
   if (isInclination) {
     if (item.preset) {
       return (item.preset === '全般' || item.preset === '全体') ? '全体' : item.preset;
@@ -344,31 +379,9 @@ export function formatDamageValueDetail(item: DamageItem, isInclination: boolean
     return '';
   }
 
-  const wVal = item.valueW ?? item.value ?? 0;
-  const lVal = item.valueL ?? 0;
-  const hasL = Boolean(item.hasL || lVal > 0);
-  const wPrefix = item.isLessThan ? '<' : '';
-
-  let numStr = '';
-  if (wVal > 0 && hasL) {
-    const lStr = lVal > 0 ? `${formatDamageValue(lVal)}mm` : '全長';
-    numStr = `W=${wPrefix}${formatDamageValue(wVal)}mm　L=${lStr}`;
-  } else if (wVal > 0) {
-    numStr = `W=${wPrefix}${formatDamageValue(wVal)}mm`;
-  } else if (hasL) {
-    const lStr = lVal > 0 ? `${formatDamageValue(lVal)}mm` : '全長';
-    numStr = `L=${lStr}`;
-  }
-
-  let presetText = '';
-  if (item.preset) {
-    if (item.preset === '全体') presetText = '全体';
-    else if (item.preset === '多数') presetText = '多数';
-    else if (item.preset === '全般') presetText = '全般';
-    else presetText = item.preset;
-  }
+  const { numStr, presetText } = splitDamageValueDetail(item);
   if (presetText) {
-    return numStr ? `${numStr}　${presetText}` : presetText;
+    return numStr ? `${numStr}${presetSeparator}${presetText}` : presetText;
   }
 
   return numStr;
@@ -508,22 +521,32 @@ export function generateLineTextForSpreadsheet(
     }
   } else if (count === 1) {
     const { prefix, baseName } = parseDamageName(items[0].name);
-    const valDetail = formatDamageValueDetail(items[0]);
+    const { numStr, presetText } = splitDamageValueDetail(items[0]);
     const damagePartText = sitBtn ? `${baseName}・${sitBtn}` : baseName;
-    const formattedVal = prefix && valDetail ? `${prefix}${valDetail}` : valDetail;
+
+    let dmgCol4 = '';
+    let dmgCol5 = '';
+    if (numStr && presetText) {
+      dmgCol4 = prefix ? `${prefix}${numStr}` : numStr;
+      dmgCol5 = presetText;
+    } else if (numStr) {
+      dmgCol4 = prefix ? `${prefix}${numStr}` : numStr;
+    } else if (presetText) {
+      dmgCol4 = prefix ? `${prefix}${presetText}` : presetText;
+    }
 
     if (hasLocation) {
       // ① "場所"あり / 損傷1つ
       col1 = locationAndFloor;
       col3 = [part, damagePartText].filter(Boolean).join('　');
-      col4 = formattedVal;
-      col5 = '';
+      col4 = dmgCol4;
+      col5 = dmgCol5;
     } else {
       // ④ "場所"なし / 損傷1つ
       col1 = part;
       col3 = damagePartText;
-      col4 = formattedVal;
-      col5 = '';
+      col4 = dmgCol4;
+      col5 = dmgCol5;
     }
   } else {
     // 2つ以上（基本は最大2つ想定）
@@ -531,8 +554,8 @@ export function generateLineTextForSpreadsheet(
     const item2 = items[1];
     const parsed1 = parseDamageName(item1.name);
     const parsed2 = parseDamageName(item2.name);
-    const valDetail1 = formatDamageValueDetail(item1);
-    const valDetail2 = formatDamageValueDetail(item2);
+    const valDetail1 = formatDamageValueDetail(item1, false, '/');
+    const valDetail2 = formatDamageValueDetail(item2, false, '/');
 
     const baseNames = Array.from(new Set(items.map((it) => parseDamageName(it.name).baseName).filter(Boolean)));
     const isSameName = baseNames.length === 1;
@@ -623,19 +646,25 @@ export interface CopyNumberOptions {
 }
 
 /**
+ * 損傷グループに「全景」が入力されている行かどうかを判定する
+ */
+function isZenkeiLine(line: LineData): boolean {
+  return (
+    line.selection.situationButton === '全景' ||
+    (line.selection.damages || []).some((d) => d.name === '全景') ||
+    (line.selection.internalSelections || []).includes('全景') ||
+    (line.selection.externalSelections || []).includes('全景') ||
+    (line.selection.voiceItems || []).some((v) => v.category === '損傷' && v.text?.trim() === '全景')
+  );
+}
+
+/**
  * 状況グループが未入力の全ての行に対して「現場より撮影」を設定した行配列を返す
  * ※損傷グループに「全景」が入力されている行は対象外
  */
 export function applyGenbaToEmptySituationLines(lines: LineData[]): LineData[] {
   return lines.map((line) => {
-    const isZenkei =
-      line.selection.situationButton === '全景' ||
-      (line.selection.damages || []).some((d) => d.name === '全景') ||
-      (line.selection.internalSelections || []).includes('全景') ||
-      (line.selection.externalSelections || []).includes('全景') ||
-      (line.selection.voiceItems || []).some((v) => v.category === '損傷' && v.text?.trim() === '全景');
-
-    if (isZenkei) {
+    if (isZenkeiLine(line)) {
       return line;
     }
 
@@ -965,6 +994,77 @@ export function generateLineTextForSpreadsheetOptimized(
 }
 
 /**
+ * 外部モード・スプシ最適化コピー時の1行目末尾に付与する撮影場所サマリーを生成
+ * 例: "/現場より撮影", "/一部家屋No.2より撮影", "/一部家屋No.2,5,現場,隣地より撮影"
+ * 撮影場所の指定がない場合は空文字を返す
+ */
+function formatShootingLocationSuffixForExternal(validLines: LineData[]): string {
+  const houseNumbers = new Set<number>();
+  let hasGenba = false;
+  let hasRinchi = false;
+  const otherLocations: string[] = [];
+  let hasUnspecifiedPage = false;
+
+  for (const line of validLines) {
+    const rawSit = (line.selection.situationText || '').trim();
+    let place = '';
+
+    if (rawSit) {
+      const idx = rawSit.indexOf('より撮影');
+      if (idx > 0) {
+        place = rawSit.slice(0, idx).trim();
+      }
+    }
+
+    if (!place) {
+      // 「全景」行は撮影場所の未指定チェックから除外
+      if (!isZenkeiLine(line)) {
+        hasUnspecifiedPage = true;
+      }
+      continue;
+    }
+
+    // 全角数字を半角に正規化して家屋番号を判定
+    const normalizedPlace = place.replace(/[０-９]/g, (c) =>
+      String.fromCharCode(c.charCodeAt(0) - 0xfee0)
+    );
+
+    const houseMatch = normalizedPlace.match(/^家屋(?:№\.?|No\.?)?(\d+)$/i);
+    if (houseMatch) {
+      houseNumbers.add(parseInt(houseMatch[1], 10));
+    } else if (normalizedPlace === '現場') {
+      hasGenba = true;
+    } else if (normalizedPlace === '隣地') {
+      hasRinchi = true;
+    } else if (!otherLocations.includes(place)) {
+      otherLocations.push(place);
+    }
+  }
+
+  const parts: string[] = [];
+  if (houseNumbers.size > 0) {
+    const sorted = Array.from(houseNumbers).sort((a, b) => a - b);
+    parts.push(`家屋No.${sorted.join(',')}`);
+  }
+  if (hasGenba) {
+    parts.push('現場');
+  }
+  if (hasRinchi) {
+    parts.push('隣地');
+  }
+  for (const other of otherLocations) {
+    parts.push(other);
+  }
+
+  if (parts.length === 0) {
+    return '';
+  }
+
+  const prefix = hasUnspecifiedPage ? '一部' : '';
+  return `/${prefix}${parts.join(',')}より撮影`;
+}
+
+/**
  * 有効な全行データを「スプシ最適化」ルールに基づいて文字列結合して生成
  */
 export function generateAllLinesTextForSpreadsheetOptimized(
@@ -973,7 +1073,14 @@ export function generateAllLinesTextForSpreadsheetOptimized(
   basicInfo?: BasicInfo,
   defaultSurveyType?: SurveyType
 ): string {
-  const headerLine = formatBasicInfoHeader(basicInfo);
+  const baseHeaderLine = formatBasicInfoHeader(basicInfo);
+  const surveyType = basicInfo?.surveyType || defaultSurveyType || '外部';
+  const shootingSuffix =
+    baseHeaderLine && surveyType === '外部'
+      ? formatShootingLocationSuffixForExternal(validLines)
+      : '';
+  const headerLine = `${baseHeaderLine}${shootingSuffix}`;
+
   const lineTexts = validLines.map((line, index) => {
     const currentSit = (line.selection.situationText || '').trim();
     const prevSit = index > 0 ? (validLines[index - 1].selection.situationText || '').trim() : '';

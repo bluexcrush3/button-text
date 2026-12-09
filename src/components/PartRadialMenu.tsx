@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Box } from 'lucide-react';
+import { Box, ArrowLeftRight, Check } from 'lucide-react';
 
 export interface RadialMenuItem {
   key: string;
@@ -17,6 +17,7 @@ interface PartRadialMenuProps {
   triggerTitle?: string;
   overrideSelectionLabel?: string;
   onEmptyClick?: () => void;
+  onSwapItems?: (fromIndex: number, toIndex: number) => void;
 }
 
 function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
@@ -166,17 +167,22 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
   triggerTitle = 'タップまたは長押しスライドで部位を選択',
   overrideSelectionLabel,
   onEmptyClick,
+  onSwapItems,
 }) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [menuCenter, setMenuCenter] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [isSwapMode, setIsSwapMode] = useState(false);
+  const [swapSourceIndex, setSwapSourceIndex] = useState<number | null>(null);
+  const [recentlySwappedIndices, setRecentlySwappedIndices] = useState<[number, number] | null>(null);
 
   const isDraggingRef = useRef(false);
   const pressStartRef = useRef<{ x: number; y: number; time: number; centerX: number; centerY: number } | null>(null);
   const movedOutOfCenterRef = useRef(false);
   const suppressNextClickRef = useRef(false);
   const tapOpenedAtRef = useRef<number>(0);
+  const swapFlashTimerRef = useRef<number | null>(null);
 
   const count = items.length;
   const geom = getRadialGeometry(count);
@@ -212,13 +218,30 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
     return { x: clampedX, y: clampedY };
   }, [geom.svgSize]);
 
+  const clearSwapFlashTimer = useCallback(() => {
+    if (swapFlashTimerRef.current !== null) {
+      window.clearTimeout(swapFlashTimerRef.current);
+      swapFlashTimerRef.current = null;
+    }
+  }, []);
+
   const closeMenu = useCallback(() => {
     setIsOpen(false);
     setHoveredIndex(null);
+    setIsSwapMode(false);
+    setSwapSourceIndex(null);
+    setRecentlySwappedIndices(null);
+    clearSwapFlashTimer();
     isDraggingRef.current = false;
     pressStartRef.current = null;
     movedOutOfCenterRef.current = false;
-  }, []);
+  }, [clearSwapFlashTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearSwapFlashTimer();
+    };
+  }, [clearSwapFlashTimer]);
 
   const handleBackdropClose = () => {
     if (Date.now() - tapOpenedAtRef.current < 250) return;
@@ -307,9 +330,56 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
 
   const handleSectorClick = (idx: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isSwapMode && onSwapItems) {
+      if (swapSourceIndex === null) {
+        setSwapSourceIndex(idx);
+        setRecentlySwappedIndices(null);
+        clearSwapFlashTimer();
+      } else if (swapSourceIndex === idx) {
+        setSwapSourceIndex(null);
+      } else {
+        const fromIdx = swapSourceIndex;
+        onSwapItems(fromIdx, idx);
+        setSwapSourceIndex(null);
+        setRecentlySwappedIndices([fromIdx, idx]);
+        clearSwapFlashTimer();
+        swapFlashTimerRef.current = window.setTimeout(() => {
+          setRecentlySwappedIndices(null);
+          swapFlashTimerRef.current = null;
+        }, 550);
+      }
+      return;
+    }
     applySelection(idx);
     closeMenu();
   };
+
+  const handleCenterHoleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isSwapMode) {
+      if (swapSourceIndex !== null) {
+        setSwapSourceIndex(null);
+      } else {
+        setIsSwapMode(false);
+        setRecentlySwappedIndices(null);
+        clearSwapFlashTimer();
+      }
+      return;
+    }
+    handleBackdropClose();
+  };
+
+  const canSwap = Boolean(onSwapItems) && count >= 2;
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 400;
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 700;
+  const swapBarTopEdge = menuCenter.y - geom.svgSize / 2;
+  const placeSwapBarAbove = swapBarTopEdge >= 54;
+  const rawSwapBarTop = placeSwapBarAbove ? swapBarTopEdge - 46 : menuCenter.y + geom.svgSize / 2 + 10;
+  const swapBarTop = Math.max(8, Math.min(viewportHeight - 46, rawSwapBarTop));
+  const swapBarLeft = Math.max(
+    Math.min(148, viewportWidth / 2),
+    Math.min(viewportWidth - Math.min(148, viewportWidth / 2), menuCenter.x)
+  );
 
   if (count === 0) {
     if (onEmptyClick) {
@@ -453,6 +523,110 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
               WebkitUserSelect: 'none',
             }}
           >
+            {/* 並び替え（2タップ入れ替え）操作バー */}
+            {canSwap && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'fixed',
+                  left: `${swapBarLeft}px`,
+                  top: `${swapBarTop}px`,
+                  transform: 'translateX(-50%)',
+                  zIndex: 1210,
+                  maxWidth: 'calc(100vw - 20px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {isSwapMode ? (
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '5px 8px 5px 12px',
+                      borderRadius: '999px',
+                      backgroundColor: '#fffbeb',
+                      border: '2px solid #f59e0b',
+                      boxShadow: '0 4px 14px rgba(15, 23, 42, 0.24)',
+                      color: '#92400e',
+                      fontSize: '0.78rem',
+                      fontWeight: 'bold',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <ArrowLeftRight size={14} color="#d97706" style={{ flexShrink: 0 }} />
+                    <span>
+                      {swapSourceIndex !== null
+                        ? `「${items[swapSourceIndex]?.label ?? ''}」の入替先をタップ`
+                        : recentlySwappedIndices
+                          ? '入れ替えました（続けて変更可）'
+                          : '並替中：1つ目をタップ'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsSwapMode(false);
+                        setSwapSourceIndex(null);
+                        setRecentlySwappedIndices(null);
+                        clearSwapFlashTimer();
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        padding: '3px 9px',
+                        borderRadius: '999px',
+                        border: 'none',
+                        backgroundColor: '#0f172a',
+                        color: '#ffffff',
+                        fontSize: '0.74rem',
+                        fontWeight: 'bold',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Check size={12} />
+                      完了
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsSwapMode(true);
+                      setSwapSourceIndex(null);
+                      setRecentlySwappedIndices(null);
+                      setHoveredIndex(null);
+                      clearSwapFlashTimer();
+                    }}
+                    title="2つタップして並び順を入れ替え"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '6px 14px',
+                      borderRadius: '999px',
+                      backgroundColor: '#ffffff',
+                      color: '#1e293b',
+                      border: '1.5px solid #94a3b8',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)',
+                      fontSize: '0.8rem',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <ArrowLeftRight size={14} />
+                    並び替え
+                  </button>
+                )}
+              </div>
+            )}
+
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
@@ -490,15 +664,45 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
 
                   let fill = '#ffffff';
                   let stroke = '#cbd5e1';
+                  let strokeWidth = 1.5;
                   let textColor = '#1e293b';
 
-                  if (isHovered) {
+                  if (isSwapMode) {
+                    const isSwapSource = idx === swapSourceIndex;
+                    const isRecentlySwapped =
+                      recentlySwappedIndices !== null &&
+                      (recentlySwappedIndices[0] === idx || recentlySwappedIndices[1] === idx);
+
+                    if (isSwapSource) {
+                      fill = '#f59e0b';
+                      stroke = '#b45309';
+                      strokeWidth = 2.5;
+                      textColor = '#ffffff';
+                    } else if (isRecentlySwapped) {
+                      fill = '#10b981';
+                      stroke = '#047857';
+                      strokeWidth = 2;
+                      textColor = '#ffffff';
+                    } else if (isHovered) {
+                      fill = '#fef3c7';
+                      stroke = '#d97706';
+                      strokeWidth = 2;
+                      textColor = '#92400e';
+                    } else {
+                      fill = '#fffbeb';
+                      stroke = '#f59e0b';
+                      strokeWidth = 1.5;
+                      textColor = '#1e293b';
+                    }
+                  } else if (isHovered) {
                     fill = '#1d4ed8';
                     stroke = '#1e40af';
+                    strokeWidth = 2;
                     textColor = '#ffffff';
                   } else if (item.isSelected) {
                     fill = '#2563eb';
                     stroke = '#1d4ed8';
+                    strokeWidth = 2;
                     textColor = '#ffffff';
                   }
 
@@ -521,10 +725,10 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
                         d={pathD}
                         fill={fill}
                         stroke={stroke}
-                        strokeWidth={isHovered || item.isSelected ? 2 : 1.5}
+                        strokeWidth={strokeWidth}
                         fillRule={count === 1 ? 'evenodd' : undefined}
                         style={{
-                          transition: 'fill 0.1s ease, stroke 0.1s ease',
+                          transition: 'fill 0.12s ease, stroke 0.12s ease',
                         }}
                       />
                       <text
@@ -559,9 +763,9 @@ export const PartRadialMenu: React.FC<PartRadialMenuProps> = ({
                 })}
               </svg>
 
-              {/* 中央空洞エリア（タップで閉じる） */}
+              {/* 中央空洞エリア（通常時は閉じる、並替時は選択解除/並替終了） */}
               <div
-                onClick={handleBackdropClose}
+                onClick={handleCenterHoleClick}
                 style={{
                   position: 'absolute',
                   left: `${geom.cx - geom.rIn + 4}px`,

@@ -361,8 +361,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
     });
   };
 
-  // 外部モードの場所ラジアルメニュー用の項目リストを生成（デフォルト場所 + カスタム場所、並び順反映）
-  const buildExternalLocationRadialItems = (): RadialMenuItem[] => {
+  // 外部モードの場所ラジアルメニュー用の並び済み生データ
+  const getOrderedExternalLocationEntries = (): { key: string; name: string; isCustom: boolean }[] => {
     const customLocBtns = displayedCustomButtons.filter(
       (b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力'
     );
@@ -400,6 +400,13 @@ export const MainArea: React.FC<MainAreaProps> = ({
       }
     });
 
+    return ordered;
+  };
+
+  // 外部モードの場所ラジアルメニュー用の項目リストを生成（デフォルト場所 + カスタム場所、並び順反映）
+  const buildExternalLocationRadialItems = (): RadialMenuItem[] => {
+    const ordered = getOrderedExternalLocationEntries();
+
     return ordered.map((item) => {
       if (item.isCustom) {
         const selectedIndex = currentCustomSelections.findIndex(
@@ -433,8 +440,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
     });
   };
 
-  // 部位ラジアルメニュー用の項目リストを生成（デフォルト部位 + カスタム部位、並び順反映）
-  const buildPartRadialItems = (): RadialMenuItem[] => {
+  // 部位ラジアルメニュー用の並び済み生データ
+  const getOrderedPartEntries = (): { key: string; name: string; isCustom: boolean }[] => {
     const customPartBtns = displayedCustomButtons.filter(
       (b) => b.category === '部位' && !b.isVoice && b.name !== '音声入力'
     );
@@ -471,6 +478,13 @@ export const MainArea: React.FC<MainAreaProps> = ({
         usedKeys.add(it.key);
       }
     });
+
+    return ordered;
+  };
+
+  // 部位ラジアルメニュー用の項目リストを生成（デフォルト部位 + カスタム部位、並び順反映）
+  const buildPartRadialItems = (): RadialMenuItem[] => {
+    const ordered = getOrderedPartEntries();
 
     return ordered.map((item) => {
       if (item.isCustom) {
@@ -550,6 +564,62 @@ export const MainArea: React.FC<MainAreaProps> = ({
         onSelect: () => handleLocationToggle(locName),
       };
     });
+  };
+
+  // 表示中ラジアル項目配列の2要素を入れ替え、非表示の既存並び順も末尾に保持
+  const swapInOrderedOptions = (
+    currentOrder: string[],
+    visibleNames: string[],
+    fromIdx: number,
+    toIdx: number
+  ): string[] => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= visibleNames.length ||
+      toIdx >= visibleNames.length
+    ) {
+      return currentOrder;
+    }
+    const swappedVisible = [...visibleNames];
+    const tmp = swappedVisible[fromIdx];
+    swappedVisible[fromIdx] = swappedVisible[toIdx];
+    swappedVisible[toIdx] = tmp;
+    const visibleSet = new Set(swappedVisible);
+    const rest = currentOrder.filter((name) => !visibleSet.has(name));
+    return [...swappedVisible, ...rest];
+  };
+
+  // ラジアル上での2タップ入れ替え：外部モードの場所
+  const handleSwapExternalLocations = (fromIdx: number, toIdx: number) => {
+    const visibleNames = getOrderedExternalLocationEntries().map((it) => it.name);
+    const next = swapInOrderedOptions(locationOptions, visibleNames, fromIdx, toIdx);
+    setLocationOptions(next);
+    localStorage.setItem(STORAGE_KEY_LOCATION_ORDER, JSON.stringify(next));
+  };
+
+  // ラジアル上での2タップ入れ替え：内部・傾斜モードの場所（アクティブカテゴリー）
+  const handleSwapCategorizedLocations = (fromIdx: number, toIdx: number) => {
+    if (!activeLocationCategory || fromIdx === toIdx) return;
+    const locs = [...activeLocationCategory.locations];
+    if (fromIdx < 0 || toIdx < 0 || fromIdx >= locs.length || toIdx >= locs.length) return;
+    const tmp = locs[fromIdx];
+    locs[fromIdx] = locs[toIdx];
+    locs[toIdx] = tmp;
+    setLocationCategories((prev) =>
+      prev.map((cat) =>
+        cat.id === activeLocationCategory.id ? { ...cat, locations: locs } : cat
+      )
+    );
+  };
+
+  // ラジアル上での2タップ入れ替え：部位
+  const handleSwapParts = (fromIdx: number, toIdx: number) => {
+    const visibleNames = getOrderedPartEntries().map((it) => it.name);
+    const next = swapInOrderedOptions(partOptions, visibleNames, fromIdx, toIdx);
+    setPartOptions(next);
+    localStorage.setItem(STORAGE_KEY_PART_ORDER, JSON.stringify(next));
   };
 
   // 現在選択中の場所ラベル（別カテゴリーで選択中の場合でも中央円形ボタンに表示するため）
@@ -711,6 +781,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
               triggerIcon={<MapPin size={22} />}
               triggerTitle="タップまたは長押しスライドで場所を選択"
               emptyMessage="場所未登録"
+              onSwapItems={handleSwapExternalLocations}
             />
           ) : (
             <PartRadialMenu
@@ -721,6 +792,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
               overrideSelectionLabel={getCurrentSelectedLocationLabel()}
               onEmptyClick={() => setIsLocationCategoryModalOpen(true)}
               emptyMessage="場所未割当"
+              onSwapItems={handleSwapCategorizedLocations}
             />
           )}
         </div>
@@ -766,6 +838,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
           <PartRadialMenu
             items={buildPartRadialItems()}
             emptyMessage="部位未登録"
+            onSwapItems={handleSwapParts}
           />
         </div>
       </div>

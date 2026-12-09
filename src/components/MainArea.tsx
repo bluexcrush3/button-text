@@ -678,16 +678,31 @@ export const MainArea: React.FC<MainAreaProps> = ({
         style={{
           display: 'flex',
           flexWrap: 'wrap',
-          justifyContent: 'space-evenly',
+          justifyContent: 'center',
           alignItems: 'center',
-          gap: '12px',
+          gap: '14px',
           padding: '2px 0',
+          touchAction: 'pan-y',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '74px' }}>
-          <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#334155', display: 'flex', alignItems: 'center', gap: '3px' }}>
-            <MapPin size={13} />
-            {isExternalMode ? '② 場所' : `② ${activeLocationCategory?.name || '場所'}`}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '72px', flexShrink: 0 }}>
+          <span
+            style={{
+              fontSize: '0.76rem',
+              fontWeight: 'bold',
+              color: '#334155',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '3px',
+              whiteSpace: 'nowrap',
+              maxWidth: '108px',
+            }}
+          >
+            <MapPin size={13} style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {isExternalMode ? '② 場所' : `② ${activeLocationCategory?.name || '場所'}`}
+            </span>
           </span>
           {isExternalMode ? (
             <PartRadialMenu
@@ -710,9 +725,20 @@ export const MainArea: React.FC<MainAreaProps> = ({
           )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '74px' }}>
-          <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#334155', display: 'flex', alignItems: 'center', gap: '3px' }}>
-            <Compass size={13} />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '72px', flexShrink: 0 }}>
+          <span
+            style={{
+              fontSize: '0.76rem',
+              fontWeight: 'bold',
+              color: '#334155',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '3px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Compass size={13} style={{ flexShrink: 0 }} />
             ③ 方向
           </span>
           <DirectionRadialMenu
@@ -721,9 +747,20 @@ export const MainArea: React.FC<MainAreaProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '74px' }}>
-          <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#334155', display: 'flex', alignItems: 'center', gap: '3px' }}>
-            <Box size={13} />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '72px', flexShrink: 0 }}>
+          <span
+            style={{
+              fontSize: '0.76rem',
+              fontWeight: 'bold',
+              color: '#334155',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '3px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Box size={13} style={{ flexShrink: 0 }} />
             ④ 部位
           </span>
           <PartRadialMenu

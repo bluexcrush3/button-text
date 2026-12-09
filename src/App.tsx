@@ -379,7 +379,10 @@ export const App: React.FC = () => {
     let newBasicInfo: BasicInfo;
 
     if (inheritBasicInfo && activeTab) {
-      newBasicInfo = { ...activeTab.basicInfo };
+      newBasicInfo = {
+        ...activeTab.basicInfo,
+        surveyDate: getTodayDateString(),
+      };
     } else {
       newBasicInfo = {
         projectNumber: '',
@@ -806,7 +809,7 @@ export const App: React.FC = () => {
       <ConfirmModal
         isOpen={isAddTabModalOpen}
         title="新規タブ追加"
-        message="現在選択中のタブの「基本情報」（家屋番号・調査種別・調査日付・調査員名・フォルダ番号）を新しいタブに引き継ぎますか？"
+        message="現在選択中のタブの「基本情報」（家屋番号・調査種別・調査員名・フォルダ番号）を新しいタブに引き継ぎますか？（※調査日付は当日の日付になります）"
         confirmText="引き継ぐ"
         cancelText="新規作成"
         onConfirm={() => handleAddTab(true)}

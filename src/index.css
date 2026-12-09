@@ -353,7 +353,7 @@ button.btn-danger:active {
 }
 
 .nav-btn {
-  padding: 4px 10px;
+  padding: 8px 12px;
   font-size: 0.85rem;
   white-space: nowrap;
   flex-shrink: 0;
@@ -364,7 +364,7 @@ button.btn-danger:active {
 }
 
 .header-row-navigation .confirm-btn {
-  padding: 4px 10px;
+  padding: 8px 12px;
 }
 
 .line-indicator {

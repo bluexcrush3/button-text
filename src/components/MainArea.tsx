@@ -1,9 +1,12 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { LineSelection, SurveyType, DamageItem, CustomButtonConfig, CustomButtonCategory, VoiceInputItem } from '../types';
-import { MapPin, Compass, Box, AlertCircle, Plus, Minus, RotateCcw, FileText, GripVertical, Mic, Layers, ChevronDown, ChevronUp, StickyNote } from 'lucide-react';
+import { LineSelection, SurveyType, DamageItem, CustomButtonConfig, CustomButtonCategory, VoiceInputItem, LocationCategoryConfig } from '../types';
+import { MapPin, Compass, Box, AlertCircle, Plus, Minus, RotateCcw, FileText, GripVertical, Mic, Layers, ChevronDown, ChevronUp, StickyNote, Settings } from 'lucide-react';
 import { VoiceInputModal } from './VoiceInputModal';
 import { OpenFailureModal } from './OpenFailureModal';
 import { SituationHouseModal } from './SituationHouseModal';
+import { DirectionRadialMenu } from './DirectionRadialMenu';
+import { PartRadialMenu, RadialMenuItem } from './PartRadialMenu';
+import { LocationCategoryModal, MAX_LOCATIONS_PER_CATEGORY } from './LocationCategoryModal';
 import { detectKanaGroup, KANA_GROUPS, KanaGroup } from '../utils/kanaUtils';
 
 interface MainAreaProps {
@@ -17,6 +20,7 @@ interface MainAreaProps {
   onChangeInternalCustomButtons: (newButtons: CustomButtonConfig[]) => void;
   onChangeExternalCustomButtons: (newButtons: CustomButtonConfig[]) => void;
   onChangeInclinationCustomButtons: (newButtons: CustomButtonConfig[]) => void;
+  directionInputMode?: 'buttons' | 'radial';
 }
 
 const DEFAULT_LOCATION_OPTIONS = ['建物', '外構', '土間', '塀', '植込', '擁壁'];
@@ -30,6 +34,44 @@ const STORAGE_KEY_DIRECTION_ORDER = 'btn_text_gen_direction_order_v2';
 const STORAGE_KEY_PART_ORDER = 'btn_text_gen_part_order_v2';
 const STORAGE_KEY_DAMAGE_ORDER = 'btn_text_gen_damage_order_v2';
 const STORAGE_KEY_INTERNAL_SITUATION_ORDER = 'btn_text_gen_internal_situation_order_v2';
+const STORAGE_KEY_LOCATION_CATEGORIES = 'btn_text_gen_location_categories_v1';
+const STORAGE_KEY_ACTIVE_LOCATION_CATEGORY = 'btn_text_gen_active_location_category_v1';
+
+const DEFAULT_LOCATION_CATEGORY_PRESETS: { id: string; name: string; keywords: string[] }[] = [
+  {
+    id: 'cat-house',
+    name: '家屋',
+    keywords: ['和室', '洋室', 'LDK', 'DK', '台所', 'キッチン', '居間', 'リビング', '寝室', '子供', '書斎', '玄関', '廊下', '階段', 'WC', 'トイレ', '洗面', '脱衣', '浴室', '風呂', '押入', '納戸', 'クロゼット', 'クローゼット', '勝手口', 'ベランダ', 'バルコニー', '仏間', '縁側'],
+  },
+  {
+    id: 'cat-store',
+    name: '店舗・事務所',
+    keywords: ['店舗', '事務所', '事務室', '会議室', '受付', '待合', '休憩', '更衣', '厨房', 'ホール', '売場', '客席', 'WC', 'トイレ', '玄関', '廊下', '階段'],
+  },
+  {
+    id: 'cat-common',
+    name: '共用部',
+    keywords: ['共用', 'エントランス', '階段', '廊下', 'EV', 'エレベーター', '駐輪', '駐車', 'ゴミ', '屋上', 'バルコニー', 'ベランダ', '踊場'],
+  },
+  {
+    id: 'cat-warehouse',
+    name: '倉庫・その他',
+    keywords: ['倉庫', '車庫', 'ガレージ', '物置', '工場', '作業場', '機械室', '土間', '建物'],
+  },
+];
+
+const createInitialLocationCategories = (availableLocations: string[]): LocationCategoryConfig[] => {
+  return DEFAULT_LOCATION_CATEGORY_PRESETS.map((preset) => {
+    const matched = availableLocations
+      .filter((loc) => preset.keywords.some((kw) => loc.includes(kw)))
+      .slice(0, MAX_LOCATIONS_PER_CATEGORY);
+    return {
+      id: preset.id,
+      name: preset.name,
+      locations: matched,
+    };
+  });
+};
 
 const loadOrderedList = (key: string, defaults: string[]): string[] => {
   try {
@@ -121,11 +163,100 @@ export const MainArea: React.FC<MainAreaProps> = ({
   onChangeInternalCustomButtons,
   onChangeExternalCustomButtons,
   onChangeInclinationCustomButtons,
+  directionInputMode = 'buttons',
 }) => {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isOpenFailureModalOpen, setIsOpenFailureModalOpen] = useState(false);
   const [openFailureTargetIndex, setOpenFailureTargetIndex] = useState<number | null>(null);
   const [isSituationHouseModalOpen, setIsSituationHouseModalOpen] = useState(false);
+  const [isLocationCategoryModalOpen, setIsLocationCategoryModalOpen] = useState(false);
+
+  // 内部・傾斜で利用可能な全場所ボタン名一覧（カスタム場所＋デフォルト場所、重複排除）
+  const allInternalAvailableLocations = useMemo(() => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    const add = (n: string) => {
+      const trimmed = n.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        names.push(trimmed);
+      }
+    };
+    internalCustomButtons
+      .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
+      .forEach((b) => add(b.name));
+    inclinationCustomButtons
+      .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
+      .forEach((b) => add(b.name));
+    externalCustomButtons
+      .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
+      .forEach((b) => add(b.name));
+    DEFAULT_LOCATION_OPTIONS.forEach((n) => add(n));
+    return names;
+  }, [internalCustomButtons, inclinationCustomButtons, externalCustomButtons]);
+
+  // 建物種別ベースの場所カテゴリー（タグ方式・1カテゴリー最大12個）
+  const [locationCategories, setLocationCategories] = useState<LocationCategoryConfig[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_LOCATION_CATEGORIES);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+    return createInitialLocationCategories(allInternalAvailableLocations);
+  });
+
+  const [activeLocationCategoryId, setActiveLocationCategoryId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_ACTIVE_LOCATION_CATEGORY);
+      if (saved) return saved;
+    } catch (e) {
+      // ignore
+    }
+    return 'cat-house';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_LOCATION_CATEGORIES, JSON.stringify(locationCategories));
+    } catch (e) {
+      // ignore
+    }
+  }, [locationCategories]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTIVE_LOCATION_CATEGORY, activeLocationCategoryId);
+    } catch (e) {
+      // ignore
+    }
+  }, [activeLocationCategoryId]);
+
+  const activeLocationCategory =
+    locationCategories.find((c) => c.id === activeLocationCategoryId) || locationCategories[0];
+
+  // カテゴリー設定モーダルから新しい場所ボタンを追加したとき、内部カスタムボタンへ自動登録
+  const handleCreateLocationFromCategoryModal = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const alreadyInInternal = internalCustomButtons.some(
+      (b) => b.name === trimmed && b.category === '場所'
+    );
+    if (!alreadyInInternal) {
+      const newBtn: CustomButtonConfig = {
+        id: `btn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        category: '場所',
+        kanaGroup: detectKanaGroup(trimmed),
+      };
+      onChangeInternalCustomButtons([...internalCustomButtons, newBtn]);
+    }
+  };
   const activeLocation =
     selection.location.selectedLocation ?? (selection.location.isBuilding ? '建物' : null);
   const isFloorDisabled = activeLocation === '塀' || activeLocation === '土間';
@@ -227,6 +358,388 @@ export const MainArea: React.FC<MainAreaProps> = ({
     onChangeSelection({
       ...selection,
       directions: next,
+    });
+  };
+
+  // 外部モードの場所ラジアルメニュー用の項目リストを生成（デフォルト場所 + カスタム場所、並び順反映）
+  const buildExternalLocationRadialItems = (): RadialMenuItem[] => {
+    const customLocBtns = displayedCustomButtons.filter(
+      (b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力'
+    );
+
+    const available: { key: string; name: string; isCustom: boolean }[] = [
+      ...DEFAULT_LOCATION_OPTIONS.map((name) => ({
+        key: `default:場所:${name}`,
+        name,
+        isCustom: false,
+      })),
+      ...customLocBtns
+        .filter((b) => !DEFAULT_LOCATION_OPTIONS.includes(b.name))
+        .map((b) => ({
+          key: `custom:${b.id}`,
+          name: b.name,
+          isCustom: true,
+        })),
+    ];
+
+    const ordered: { key: string; name: string; isCustom: boolean }[] = [];
+    const usedKeys = new Set<string>();
+
+    locationOptions.forEach((optName) => {
+      const match = available.find((it) => it.name === optName && !usedKeys.has(it.key));
+      if (match) {
+        ordered.push(match);
+        usedKeys.add(match.key);
+      }
+    });
+
+    available.forEach((it) => {
+      if (!usedKeys.has(it.key)) {
+        ordered.push(it);
+        usedKeys.add(it.key);
+      }
+    });
+
+    return ordered.map((item) => {
+      if (item.isCustom) {
+        const selectedIndex = currentCustomSelections.findIndex(
+          (sel) => sel === item.name || (sel.startsWith(item.name) && /[①-⑳]$/.test(sel))
+        );
+        const isSelected = selectedIndex !== -1;
+        const displayLabel = isSelected ? currentCustomSelections[selectedIndex] : item.name;
+        return {
+          key: item.key,
+          label: displayLabel,
+          isSelected,
+          onSelect: () => handleToggleCustomSelection(item.name),
+        };
+      }
+      const customSameIdx = currentCustomSelections.findIndex(
+        (sel) => sel === item.name || (sel.startsWith(item.name) && /[①-⑳]$/.test(sel))
+      );
+      const isCustomSameSelected = customSameIdx !== -1;
+      return {
+        key: item.key,
+        label: item.name,
+        isSelected: activeLocation === item.name || isCustomSameSelected,
+        onSelect: () => {
+          if (isCustomSameSelected && activeLocation !== item.name) {
+            handleToggleCustomSelection(item.name);
+          } else {
+            handleLocationToggle(item.name);
+          }
+        },
+      };
+    });
+  };
+
+  // 部位ラジアルメニュー用の項目リストを生成（デフォルト部位 + カスタム部位、並び順反映）
+  const buildPartRadialItems = (): RadialMenuItem[] => {
+    const customPartBtns = displayedCustomButtons.filter(
+      (b) => b.category === '部位' && !b.isVoice && b.name !== '音声入力'
+    );
+
+    const available: { key: string; name: string; isCustom: boolean }[] = [
+      ...DEFAULT_PART_OPTIONS.map((name) => ({
+        key: `default:部位:${name}`,
+        name,
+        isCustom: false,
+      })),
+      ...customPartBtns
+        .filter((b) => !DEFAULT_PART_OPTIONS.includes(b.name))
+        .map((b) => ({
+          key: `custom:${b.id}`,
+          name: b.name,
+          isCustom: true,
+        })),
+    ];
+
+    const ordered: { key: string; name: string; isCustom: boolean }[] = [];
+    const usedKeys = new Set<string>();
+
+    partOptions.forEach((optName) => {
+      const match = available.find((it) => it.name === optName && !usedKeys.has(it.key));
+      if (match) {
+        ordered.push(match);
+        usedKeys.add(match.key);
+      }
+    });
+
+    available.forEach((it) => {
+      if (!usedKeys.has(it.key)) {
+        ordered.push(it);
+        usedKeys.add(it.key);
+      }
+    });
+
+    return ordered.map((item) => {
+      if (item.isCustom) {
+        const isSelected = currentCustomSelections.some(
+          (sel) => sel === item.name || sel.replace(/^[左右上下]/, '') === item.name
+        );
+        return {
+          key: item.key,
+          label: item.name,
+          isSelected,
+          onSelect: () => handleToggleCustomSelection(item.name),
+        };
+      }
+      const isCustomSameNameSelected = currentCustomSelections.some(
+        (sel) => sel === item.name || sel.replace(/^[左右上下]/, '') === item.name
+      );
+      return {
+        key: item.key,
+        label: item.name,
+        isSelected: selection.part === item.name || isCustomSameNameSelected,
+        onSelect: () => {
+          if (isCustomSameNameSelected && selection.part !== item.name) {
+            handleToggleCustomSelection(item.name);
+          } else {
+            handlePartToggle(item.name);
+          }
+        },
+      };
+    });
+  };
+
+  // 内部・傾斜モードの場所ラジアルメニュー用項目リスト（選択中の建物種別カテゴリーに紐づく場所のみ）
+  const buildCategorizedLocationRadialItems = (): RadialMenuItem[] => {
+    const targetLocations = activeLocationCategory?.locations || [];
+    const customLocNames = new Set(
+      displayedCustomButtons
+        .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
+        .map((b) => b.name)
+    );
+
+    return targetLocations.map((locName) => {
+      const isCustomBtn = customLocNames.has(locName);
+      const isDefaultBtn = DEFAULT_LOCATION_OPTIONS.includes(locName);
+
+      if (isCustomBtn) {
+        const selectedIndex = currentCustomSelections.findIndex(
+          (sel) => sel === locName || (sel.startsWith(locName) && /[①-⑳]$/.test(sel))
+        );
+        const isSelected = selectedIndex !== -1;
+        const displayLabel = isSelected ? currentCustomSelections[selectedIndex] : locName;
+        return {
+          key: `cat-loc:${locName}`,
+          label: displayLabel,
+          isSelected,
+          onSelect: () => handleToggleCustomSelection(locName),
+        };
+      }
+
+      if (isDefaultBtn) {
+        return {
+          key: `cat-loc-def:${locName}`,
+          label: locName,
+          isSelected: activeLocation === locName,
+          onSelect: () => handleLocationToggle(locName),
+        };
+      }
+
+      // カテゴリーには入っているがカスタムボタン未登録の名称の場合もそのままトグル可能にする
+      const selectedIndex = currentCustomSelections.findIndex(
+        (sel) => sel === locName || (sel.startsWith(locName) && /[①-⑳]$/.test(sel))
+      );
+      const isSelected = selectedIndex !== -1 || activeLocation === locName;
+      return {
+        key: `cat-loc-extra:${locName}`,
+        label: selectedIndex !== -1 ? currentCustomSelections[selectedIndex] : locName,
+        isSelected,
+        onSelect: () => handleLocationToggle(locName),
+      };
+    });
+  };
+
+  // 現在選択中の場所ラベル（別カテゴリーで選択中の場合でも中央円形ボタンに表示するため）
+  const getCurrentSelectedLocationLabel = (): string => {
+    const customLocNames = new Set(
+      [...internalCustomButtons, ...externalCustomButtons, ...inclinationCustomButtons]
+        .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
+        .map((b) => b.name)
+    );
+    const selectedCustomLoc = currentCustomSelections.find(
+      (sel) =>
+        customLocNames.has(sel) ||
+        Array.from(customLocNames).some((cn) => sel.startsWith(cn) && /[①-⑳]$/.test(sel))
+    );
+    if (selectedCustomLoc) return selectedCustomLoc;
+    if (activeLocation) return activeLocation;
+    return '';
+  };
+
+  // ラジアルメニュー用ボタンを横並びにまとめて描画（全モード共通: 場所・方向・部位の3つ、内部・傾斜は上部に建物種別カテゴリー切替チップ付き）
+  const renderRadialMenuSection = (isExternalMode: boolean) => (
+    <section
+      style={{
+        border: '2px solid var(--border-color)',
+        borderRadius: '8px',
+        padding: '10px 12px',
+        backgroundColor: '#ffffff',
+      }}
+    >
+      <div
+        style={{
+          fontWeight: 'bold',
+          fontSize: '0.9rem',
+          marginBottom: '8px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '6px',
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <Compass size={17} />
+          ②場所・③方向・④部位
+        </span>
+        <span style={{ fontSize: '0.73rem', color: '#666', fontWeight: 'normal' }}>
+          ※タップ / 長押しスライドで選択
+        </span>
+      </div>
+
+      {/* 内部・傾斜モード用：建物種別カテゴリー切替チップ ＋ 設定ボタン */}
+      {!isExternalMode && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginBottom: '10px',
+            paddingBottom: '8px',
+            borderBottom: '1px solid #e2e8f0',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              overflowX: 'auto',
+              flex: 1,
+              paddingBottom: '2px',
+            }}
+          >
+            {locationCategories.map((cat) => {
+              const isActive = activeLocationCategory?.id === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveLocationCategoryId(cat.id)}
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: '0.78rem',
+                    fontWeight: 'bold',
+                    borderRadius: '14px',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    border: isActive ? '2px solid #2563eb' : '1.5px solid #cbd5e1',
+                    backgroundColor: isActive ? '#2563eb' : '#f8fafc',
+                    color: isActive ? '#ffffff' : '#334155',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {cat.name}
+                  <span style={{ fontSize: '0.68rem', marginLeft: '3px', opacity: 0.85 }}>
+                    ({cat.locations.length})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsLocationCategoryModalOpen(true)}
+            title="場所カテゴリーの編集・割当（最大12個）"
+            style={{
+              padding: '4px 8px',
+              fontSize: '0.75rem',
+              fontWeight: 'bold',
+              borderRadius: '6px',
+              border: '1.5px solid #94a3b8',
+              backgroundColor: '#ffffff',
+              color: '#334155',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+            }}
+          >
+            <Settings size={13} />
+            設定
+          </button>
+        </div>
+      )}
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-evenly',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '2px 0',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '74px' }}>
+          <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#334155', display: 'flex', alignItems: 'center', gap: '3px' }}>
+            <MapPin size={13} />
+            {isExternalMode ? '② 場所' : `② ${activeLocationCategory?.name || '場所'}`}
+          </span>
+          {isExternalMode ? (
+            <PartRadialMenu
+              items={buildExternalLocationRadialItems()}
+              placeholderLabel="場所"
+              triggerIcon={<MapPin size={22} />}
+              triggerTitle="タップまたは長押しスライドで場所を選択"
+              emptyMessage="場所未登録"
+            />
+          ) : (
+            <PartRadialMenu
+              items={buildCategorizedLocationRadialItems()}
+              placeholderLabel="場所"
+              triggerIcon={<MapPin size={22} />}
+              triggerTitle={`タップまたは長押しスライドで「${activeLocationCategory?.name || '場所'}」を選択`}
+              overrideSelectionLabel={getCurrentSelectedLocationLabel()}
+              onEmptyClick={() => setIsLocationCategoryModalOpen(true)}
+              emptyMessage="場所未割当"
+            />
+          )}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '74px' }}>
+          <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#334155', display: 'flex', alignItems: 'center', gap: '3px' }}>
+            <Compass size={13} />
+            ③ 方向
+          </span>
+          <DirectionRadialMenu
+            selectedDirections={selection.directions}
+            onSelectDirections={handleDirectionsSet}
+          />
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: '74px' }}>
+          <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#334155', display: 'flex', alignItems: 'center', gap: '3px' }}>
+            <Box size={13} />
+            ④ 部位
+          </span>
+          <PartRadialMenu
+            items={buildPartRadialItems()}
+            emptyMessage="部位未登録"
+          />
+        </div>
+      </div>
+    </section>
+  );
+
+  // ラジアルメニュー用：方位配列を直接設定
+  const handleDirectionsSet = (dirs: string[]) => {
+    onChangeSelection({
+      ...selection,
+      directions: dirs,
     });
   };
 
@@ -2522,33 +3035,37 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 内部用 場所グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <MapPin size={18} />
-                ② 場所グループ
-              </div>
-              <div style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 'normal' }}>
-                ドラッグで行移動
-              </div>
-            </div>
+          {/* ② 内部用 場所グループ & ③ 方向グループ & ④ 部位グループ */}
+          {directionInputMode === 'radial' ? (
+            renderRadialMenuSection(false)
+          ) : (
+            <>
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <MapPin size={18} />
+                    ② 場所グループ
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 'normal' }}>
+                    ドラッグで行移動
+                  </div>
+                </div>
 
             {/* 五十音行ボタン（あ、か、さ、た、な、は、ま、や、ら、わ、A） */}
             <div
@@ -2671,86 +3188,91 @@ export const MainArea: React.FC<MainAreaProps> = ({
             )}
           </section>
 
-          {/* ③ 内部用 方向グループ（東西南北） */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Compass size={18} />
-                ③ 方向グループ
-              </span>
-              <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                ※最大2つ選択可
-              </span>
-            </div>
+          {/* ③ 内部用 方向グループ */}
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Compass size={18} />
+                    ③ 方向グループ
+                  </span>
+                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
+                    ※最大2つ選択可
+                  </span>
+                </div>
 
-            <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-              {directionOptions.map((dir) => {
-                const isSelected = selection.directions.includes(dir);
-                const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
-                return (
-                  <button
-                    key={dir}
-                    type="button"
-                    className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
-                    onClick={() => {
-                      if (suppressClickRef.current) return;
-                      handleDirectionToggle(dir);
-                    }}
-                    {...dragEvents}
-                    style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
-                  >
-                    {dir}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+                  {directionOptions.map((dir) => {
+                    const isSelected = selection.directions.includes(dir);
+                    const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
+                    return (
+                      <button
+                        key={dir}
+                        type="button"
+                        className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
+                        onClick={() => {
+                          if (suppressClickRef.current) return;
+                          handleDirectionToggle(dir);
+                        }}
+                        {...dragEvents}
+                        style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
+                      >
+                        {dir}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-          {/* ④ 内部用 部位グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Box size={18} />
-              ④ 部位グループ
-            </div>
+              {/* ④ 内部用 部位グループ */}
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Box size={18} />
+                    ④ 部位グループ
+                  </span>
+                </div>
 
-            {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
-              <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
-                部位ボタンが登録されていません。下エリアから追加してください。
-              </p>
-            )}
-          </section>
+                {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
+                  <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
+                    部位ボタンが登録されていません。下エリアから追加してください。
+                  </p>
+                )}
+              </section>
+            </>
+          )}
 
           {/* ⑤ 内部用 損傷グループ */}
           <section
@@ -3489,33 +4011,37 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 傾斜用 場所グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <MapPin size={18} />
-                ② 場所グループ
-              </div>
-              <div style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 'normal' }}>
-                ドラッグで行移動
-              </div>
-            </div>
+          {/* ② 傾斜用 場所グループ & ③ 方向グループ & ④ 部位グループ */}
+          {directionInputMode === 'radial' ? (
+            renderRadialMenuSection(false)
+          ) : (
+            <>
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <MapPin size={18} />
+                    ② 場所グループ
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 'normal' }}>
+                    ドラッグで行移動
+                  </div>
+                </div>
 
             {/* 五十音行ボタン（あ、か、さ、た、な、は、ま、や、ら、わ、A） */}
             <div
@@ -3639,85 +4165,90 @@ export const MainArea: React.FC<MainAreaProps> = ({
           </section>
 
           {/* ③ 傾斜用 方向グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Compass size={18} />
-                ③ 方向グループ
-              </span>
-              <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                ※最大2つ選択可
-              </span>
-            </div>
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Compass size={18} />
+                    ③ 方向グループ
+                  </span>
+                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
+                    ※最大2つ選択可
+                  </span>
+                </div>
 
-            <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-              {directionOptions.map((dir) => {
-                const isSelected = selection.directions.includes(dir);
-                const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
-                return (
-                  <button
-                    key={dir}
-                    type="button"
-                    className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
-                    onClick={() => {
-                      if (suppressClickRef.current) return;
-                      handleDirectionToggle(dir);
-                    }}
-                    {...dragEvents}
-                    style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
-                  >
-                    {dir}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+                  {directionOptions.map((dir) => {
+                    const isSelected = selection.directions.includes(dir);
+                    const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
+                    return (
+                      <button
+                        key={dir}
+                        type="button"
+                        className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
+                        onClick={() => {
+                          if (suppressClickRef.current) return;
+                          handleDirectionToggle(dir);
+                        }}
+                        {...dragEvents}
+                        style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
+                      >
+                        {dir}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-          {/* ④ 傾斜用 部位グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Box size={18} />
-              ④ 部位グループ
-            </div>
+              {/* ④ 傾斜用 部位グループ */}
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Box size={18} />
+                    ④ 部位グループ
+                  </span>
+                </div>
 
-            {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
-              <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
-                部位ボタンが登録されていません。下エリアから追加してください。
-              </p>
-            )}
-          </section>
+                {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
+                  <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
+                    部位ボタンが登録されていません。下エリアから追加してください。
+                  </p>
+                )}
+              </section>
+            </>
+          )}
 
           {/* ④ 傾斜数値入力セクション（数値1 / 数値2） */}
           <section
@@ -4367,117 +4898,123 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 場所グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <MapPin size={18} />
-                ② 場所グループ
-              </span>
-              <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                ※1つのみ選択
-              </span>
-            </div>
+          {/* ② 場所グループ & ③ 方向グループ & ④ 部位グループ */}
+          {directionInputMode === 'radial' ? (
+            renderRadialMenuSection(true)
+          ) : (
+            <>
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  backgroundColor: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <MapPin size={18} />
+                    ② 場所グループ
+                  </span>
+                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
+                    ※1つのみ選択
+                  </span>
+                </div>
 
-            {/* 場所ボタン */}
-            {renderUnifiedCategoryButtons('場所', DEFAULT_LOCATION_OPTIONS, locationOptions, 'location', { height: '48px', fontSize: '0.95rem', padding: '4px', fontWeight: 'bold' }, 'repeat(6, 1fr)')}
-          </section>
+                {/* 場所ボタン */}
+                {renderUnifiedCategoryButtons('場所', DEFAULT_LOCATION_OPTIONS, locationOptions, 'location', { height: '48px', fontSize: '0.95rem', padding: '4px', fontWeight: 'bold' }, 'repeat(6, 1fr)')}
+              </section>
 
-          {/* ③ 方向グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Compass size={18} />
-                ③ 方向グループ
-              </span>
-              <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                ※最大2つ選択可
-              </span>
-            </div>
+              {/* ③ 方向グループ */}
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Compass size={18} />
+                    ③ 方向グループ
+                  </span>
+                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
+                    ※最大2つ選択可
+                  </span>
+                </div>
 
-            <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-              {directionOptions.map((dir) => {
-                const isSelected = selection.directions.includes(dir);
-                const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
-                return (
-                  <button
-                    key={dir}
-                    type="button"
-                    className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
-                    onClick={() => {
-                      if (suppressClickRef.current) return;
-                      handleDirectionToggle(dir);
-                    }}
-                    {...dragEvents}
-                    style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
-                  >
-                    {dir}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+                  {directionOptions.map((dir) => {
+                    const isSelected = selection.directions.includes(dir);
+                    const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
+                    return (
+                      <button
+                        key={dir}
+                        type="button"
+                        className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
+                        onClick={() => {
+                          if (suppressClickRef.current) return;
+                          handleDirectionToggle(dir);
+                        }}
+                        {...dragEvents}
+                        style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
+                      >
+                        {dir}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-          {/* ④ 部位グループ */}
-          <section
-            style={{
-              border: '2px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 'bold',
-                fontSize: '0.95rem',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Box size={18} />
-                ④ 部位グループ
-              </span>
-              <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                ※1つのみ選択
-              </span>
-            </div>
+              {/* ④ 部位グループ */}
+              <section
+                style={{
+                  border: '2px solid var(--border-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 'bold',
+                    fontSize: '0.95rem',
+                    marginBottom: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Box size={18} />
+                    ④ 部位グループ
+                  </span>
+                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
+                    ※1つのみ選択
+                  </span>
+                </div>
 
-            {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)')}
-          </section>
+                {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)')}
+              </section>
+            </>
+          )}
 
           {/* ⑤ 損傷グループ */}
           <section
@@ -5228,6 +5765,18 @@ export const MainArea: React.FC<MainAreaProps> = ({
           );
         })()
       }
+
+      {/* 場所カテゴリー設定モーダル（建物種別ベース・最大12個） */}
+      <LocationCategoryModal
+        isOpen={isLocationCategoryModalOpen}
+        onClose={() => setIsLocationCategoryModalOpen(false)}
+        categories={locationCategories}
+        initialCategoryId={activeLocationCategory?.id || ''}
+        allAvailableLocations={allInternalAvailableLocations}
+        onChangeCategories={setLocationCategories}
+        onSelectActiveCategory={setActiveLocationCategoryId}
+        onCreateNewLocationButton={handleCreateLocationFromCategoryModal}
+      />
 
       {/* 音声入力モーダル */}
       <VoiceInputModal

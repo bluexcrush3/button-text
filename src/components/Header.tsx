@@ -2,7 +2,7 @@ import React from 'react';
 import { TabData, LineSelection, SurveyType, CustomButtonConfig } from '../types';
 import { generateLineText, CustomButtonsInput } from '../utils/textGenerator';
 import { getTabNameInfo } from '../utils/tabUtils';
-import { Settings, Trash2, Plus, ChevronLeft, ChevronRight, Eye, Copy, X } from 'lucide-react';
+import { Settings, Trash2, Plus, ChevronLeft, ChevronRight, Eye, Copy, X, Compass } from 'lucide-react';
 import { VoiceDamageWButton } from './VoiceDamageWButton';
 import { VoiceInclinationButton } from './VoiceInclinationButton';
 
@@ -25,6 +25,8 @@ interface HeaderProps {
   customButtons?: CustomButtonsInput;
   currentSelection?: LineSelection;
   onChangeSelection?: (newSelection: LineSelection) => void;
+  directionInputMode?: 'buttons' | 'radial';
+  onToggleDirectionInputMode?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -46,6 +48,8 @@ export const Header: React.FC<HeaderProps> = ({
   customButtons = [],
   currentSelection,
   onChangeSelection,
+  directionInputMode = 'buttons',
+  onToggleDirectionInputMode,
 }) => {
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
 
@@ -228,6 +232,32 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
+            {/* 「切替」ボタン（方位グループの入力方式を通常ボタン⇔ラジアルメニューで切替） */}
+            {onToggleDirectionInputMode && (
+              <button
+                type="button"
+                className="btn-copy-prev"
+                onClick={onToggleDirectionInputMode}
+                title={
+                  directionInputMode === 'radial'
+                    ? '場所・方位・部位入力を通常ボタンに戻す'
+                    : '場所・方位・部位入力をラジアルメニューに切り替える'
+                }
+                style={
+                  directionInputMode === 'radial'
+                    ? {
+                        backgroundColor: '#eff6ff',
+                        borderColor: '#2563eb',
+                        color: '#1d4ed8',
+                      }
+                    : undefined
+                }
+              >
+                <Compass size={13} />
+                切替
+              </button>
+            )}
+
             {/* 「部屋同じ」ボタン（方位以外を前回からコピー） */}
             <button
               type="button"

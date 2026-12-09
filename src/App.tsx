@@ -14,6 +14,7 @@ const STORAGE_KEY_CUSTOM_BUTTONS = 'btn_text_gen_custom_buttons_v5';
 const STORAGE_KEY_INTERNAL_CUSTOM_BUTTONS = 'btn_text_gen_internal_custom_buttons_v8';
 const STORAGE_KEY_EXTERNAL_CUSTOM_BUTTONS = 'btn_text_gen_external_custom_buttons_v3';
 const STORAGE_KEY_INCLINATION_CUSTOM_BUTTONS = 'btn_text_gen_inclination_custom_buttons_v1';
+const STORAGE_KEY_DIRECTION_INPUT_MODE = 'btn_text_gen_direction_input_mode_v1';
 
 export const VOICE_INPUT_INTERNAL_CONFIG: CustomButtonConfig = {
   id: 'btn-voice-internal',
@@ -337,6 +338,29 @@ export const App: React.FC = () => {
   const [isAddTabModalOpen, setIsAddTabModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isAllTextOpen, setIsAllTextOpen] = useState(false);
+
+  // 方位グループ入力方式 ('buttons' | 'radial')
+  const [directionInputMode, setDirectionInputMode] = useState<'buttons' | 'radial'>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_DIRECTION_INPUT_MODE);
+      if (saved === 'radial' || saved === 'buttons') return saved;
+    } catch (e) {
+      // ignore
+    }
+    return 'buttons';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_DIRECTION_INPUT_MODE, directionInputMode);
+    } catch (e) {
+      // ignore
+    }
+  }, [directionInputMode]);
+
+  const handleToggleDirectionInputMode = () => {
+    setDirectionInputMode((prev) => (prev === 'buttons' ? 'radial' : 'buttons'));
+  };
 
   // localStorage 同期
   useEffect(() => {
@@ -762,6 +786,8 @@ export const App: React.FC = () => {
         }}
         currentSelection={currentSelection}
         onChangeSelection={handleChangeSelection}
+        directionInputMode={directionInputMode}
+        onToggleDirectionInputMode={handleToggleDirectionInputMode}
       />
 
       {/* メイン操作エリア */}
@@ -778,6 +804,7 @@ export const App: React.FC = () => {
             onChangeInternalCustomButtons={setInternalCustomButtons}
             onChangeExternalCustomButtons={setExternalCustomButtons}
             onChangeInclinationCustomButtons={setInclinationCustomButtons}
+            directionInputMode={directionInputMode}
           />
           {/* TOP画面最下部: 全行プレビューエリア */}
           <AllTextPreviewPanel

@@ -72,6 +72,12 @@ export interface CustomButtonConfig {
   kanaGroup?: KanaGroup;
 }
 
+export interface LocationCategoryConfig {
+  id: string;
+  name: string;
+  locations: string[]; // 所属する場所名リスト（最大12個、ラジアル表示順）
+}
+
 export interface VoiceInputItem {
   id: string;
   text: string;

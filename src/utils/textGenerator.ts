@@ -917,6 +917,11 @@ export function generateLineTextForSpreadsheetOptimized(
       line3Val,
     ].join(';');
 
+    // 数値1もしくは数値2のみの入力だった場合は2行出力とする
+    if (info1.hasValue !== info2.hasValue) {
+      return `${line1}\n${line2}`;
+    }
+
     return `${line1}\n${line2}\n${line3}`;
   }
 

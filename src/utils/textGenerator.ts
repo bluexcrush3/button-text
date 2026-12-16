@@ -887,34 +887,57 @@ export function generateLineTextForSpreadsheetOptimized(
     }
 
     const line1 = [
-      lineFullText,
-      '',
-      comp.location || '',
-      comp.floor || '',
-      comp.direction || '',
-      comp.part || '',
+      lineFullText,         // 第1列
+      '',                   // 第2列
+      comp.location || '',  // 第3列
+      comp.floor || '',     // 第4列
+      comp.direction || '', // 第5列
+      comp.part || '',      // 第6列
+      '',                   // 第7列
+      '',                   // 第8列
+      '',                   // 第9列
+      '',                   // 第10列
+      '',                   // 第11列
+      '',                   // 第12列
+      '',                   // 第13列
+      '',                   // 第14列
+      '',                   // 第15列
     ].join(';');
 
     const line2 = [
-      '',
-      '',
-      '',
-      '',
-      line2Dir,
-      '',
-      '',
-      line2Val,
+      `${line2Dir}${line2Val}`, // 第1列
+      '',                       // 第2列
+      '',                       // 第3列
+      '',                       // 第4列
+      line2Dir,                 // 第5列
+      '',                       // 第6列
+      '',                       // 第7列
+      line2Val,                 // 第8列
+      '',                       // 第9列
+      '',                       // 第10列
+      '',                       // 第11列
+      '',                       // 第12列
+      '',                       // 第13列
+      '',                       // 第14列
+      '',                       // 第15列
     ].join(';');
 
     const line3 = [
-      '',
-      '',
-      '',
-      '',
-      line3Dir,
-      '',
-      '',
-      line3Val,
+      `${line3Dir}${line3Val}`, // 第1列
+      '',                       // 第2列
+      '',                       // 第3列
+      '',                       // 第4列
+      line3Dir,                 // 第5列
+      '',                       // 第6列
+      '',                       // 第7列
+      line3Val,                 // 第8列
+      '',                       // 第9列
+      '',                       // 第10列
+      '',                       // 第11列
+      '',                       // 第12列
+      '',                       // 第13列
+      '',                       // 第14列
+      '',                       // 第15列
     ].join(';');
 
     // 数値1もしくは数値2のみの入力だった場合は2行出力とする

@@ -896,10 +896,10 @@ export function generateLineTextForSpreadsheetOptimized(
     ].join(';');
 
     const line2 = [
-      lineFullText,
       '',
-      comp.location || '',
-      comp.floor || '',
+      '',
+      '',
+      '',
       line2Dir,
       '',
       '',
@@ -907,10 +907,10 @@ export function generateLineTextForSpreadsheetOptimized(
     ].join(';');
 
     const line3 = [
-      lineFullText,
       '',
-      comp.location || '',
-      comp.floor || '',
+      '',
+      '',
+      '',
       line3Dir,
       '',
       '',

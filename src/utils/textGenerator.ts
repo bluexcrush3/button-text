@@ -794,15 +794,15 @@ function getInclinationValueInfo(item?: DamageItem): { hasValue: boolean; direct
   // 方位
   const direction = dirs.join('');
 
-  // 数値（※数値のみ ㎜/Mは付けない）
+  // 数値（※整数表記・小数点以下なし、㎜/Mは付けない）
   let valueStr = '';
   if (isBoth) {
-    valueStr = '0.0';
+    valueStr = '0';
   } else if (val !== 0) {
     const isLessThan = item.isLessThan ? '<' : '';
-    valueStr = `${isLessThan}${formatDamageValue(val)}`;
+    valueStr = `${isLessThan}${Math.trunc(val)}`;
   } else if (hasDirection) {
-    valueStr = '0.0';
+    valueStr = '0';
   }
 
   return { hasValue, direction, valueStr };

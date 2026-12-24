@@ -6,7 +6,7 @@ import { OpenFailureModal } from './OpenFailureModal';
 import { SituationHouseModal } from './SituationHouseModal';
 import { DirectionRadialMenu } from './DirectionRadialMenu';
 import { PartRadialMenu, RadialMenuItem } from './PartRadialMenu';
-import { LocationCategoryModal, MAX_LOCATIONS_PER_CATEGORY } from './LocationCategoryModal';
+import { LocationCategoryModal } from './LocationCategoryModal';
 import { detectKanaGroup, KANA_GROUPS, KanaGroup } from '../utils/kanaUtils';
 
 interface MainAreaProps {
@@ -20,7 +20,7 @@ interface MainAreaProps {
   onChangeInternalCustomButtons: (newButtons: CustomButtonConfig[]) => void;
   onChangeExternalCustomButtons: (newButtons: CustomButtonConfig[]) => void;
   onChangeInclinationCustomButtons: (newButtons: CustomButtonConfig[]) => void;
-  directionInputMode?: 'buttons' | 'radial';
+  isLandscapeMode?: boolean;
 }
 
 const DEFAULT_LOCATION_OPTIONS = ['建物', '外構', '土間', '塀', '植込', '擁壁'];
@@ -36,6 +36,13 @@ const STORAGE_KEY_DAMAGE_ORDER = 'btn_text_gen_damage_order_v2';
 const STORAGE_KEY_INTERNAL_SITUATION_ORDER = 'btn_text_gen_internal_situation_order_v2';
 const STORAGE_KEY_LOCATION_CATEGORIES = 'btn_text_gen_location_categories_v1';
 const STORAGE_KEY_ACTIVE_LOCATION_CATEGORY = 'btn_text_gen_active_location_category_v1';
+const STORAGE_KEY_GROUP_INPUT_MODES = 'btn_text_gen_group_input_modes_v1';
+
+interface GroupInputModes {
+  location: 'buttons' | 'radial';
+  direction: 'buttons' | 'radial';
+  part: 'buttons' | 'radial';
+}
 
 const DEFAULT_LOCATION_CATEGORY_PRESETS: { id: string; name: string; keywords: string[] }[] = [
   {
@@ -62,9 +69,9 @@ const DEFAULT_LOCATION_CATEGORY_PRESETS: { id: string; name: string; keywords: s
 
 const createInitialLocationCategories = (availableLocations: string[]): LocationCategoryConfig[] => {
   return DEFAULT_LOCATION_CATEGORY_PRESETS.map((preset) => {
-    const matched = availableLocations
-      .filter((loc) => preset.keywords.some((kw) => loc.includes(kw)))
-      .slice(0, MAX_LOCATIONS_PER_CATEGORY);
+    const matched = availableLocations.filter((loc) =>
+      preset.keywords.some((kw) => loc.includes(kw))
+    );
     return {
       id: preset.id,
       name: preset.name,
@@ -163,13 +170,47 @@ export const MainArea: React.FC<MainAreaProps> = ({
   onChangeInternalCustomButtons,
   onChangeExternalCustomButtons,
   onChangeInclinationCustomButtons,
-  directionInputMode = 'buttons',
+  isLandscapeMode = false,
 }) => {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isOpenFailureModalOpen, setIsOpenFailureModalOpen] = useState(false);
   const [openFailureTargetIndex, setOpenFailureTargetIndex] = useState<number | null>(null);
   const [isSituationHouseModalOpen, setIsSituationHouseModalOpen] = useState(false);
   const [isLocationCategoryModalOpen, setIsLocationCategoryModalOpen] = useState(false);
+  const [showExtendedLocationNumbers, setShowExtendedLocationNumbers] = useState(false);
+
+  // グループ単位の入力方式（通常ボタン ⇔ ラジアルメニュー）
+  const [groupInputModes, setGroupInputModes] = useState<GroupInputModes>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_GROUP_INPUT_MODES);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          location: parsed?.location === 'radial' ? 'radial' : 'buttons',
+          direction: parsed?.direction === 'radial' ? 'radial' : 'buttons',
+          part: parsed?.part === 'radial' ? 'radial' : 'buttons',
+        };
+      }
+    } catch (e) {
+      // ignore
+    }
+    return { location: 'buttons', direction: 'buttons', part: 'buttons' };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_GROUP_INPUT_MODES, JSON.stringify(groupInputModes));
+    } catch (e) {
+      // ignore
+    }
+  }, [groupInputModes]);
+
+  const toggleGroupInputMode = (group: keyof GroupInputModes) => {
+    setGroupInputModes((prev) => ({
+      ...prev,
+      [group]: prev[group] === 'buttons' ? 'radial' : 'buttons',
+    }));
+  };
 
   // 内部・傾斜で利用可能な全場所ボタン名一覧（カスタム場所＋デフォルト場所、重複排除）
   const allInternalAvailableLocations = useMemo(() => {
@@ -259,11 +300,12 @@ export const MainArea: React.FC<MainAreaProps> = ({
   };
   const activeLocation =
     selection.location.selectedLocation ?? (selection.location.isBuilding ? '建物' : null);
-  const isFloorDisabled = activeLocation === '塀' || activeLocation === '土間';
+  const activeLocationBase = activeLocation ? activeLocation.replace(/[①-⑳]$/, '') : null;
+  const isFloorDisabled = activeLocationBase === '塀' || activeLocationBase === '土間';
 
   // ② 場所グループハンドラー（1つのみ選択・ラジオボタン）
   const handleLocationToggle = (locName: string) => {
-    const nextLoc = activeLocation === locName ? null : locName;
+    const nextLoc = activeLocationBase === locName ? null : locName;
 
     // カスタム「場所」ボタンの選択名一覧（カスタムボタン設定から取得）
     const customLocationNames = new Set(
@@ -546,8 +588,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
       if (isDefaultBtn) {
         return {
           key: `cat-loc-def:${locName}`,
-          label: locName,
-          isSelected: activeLocation === locName,
+          label: activeLocationBase === locName && activeLocation ? activeLocation : locName,
+          isSelected: activeLocationBase === locName,
           onSelect: () => handleLocationToggle(locName),
         };
       }
@@ -556,10 +598,15 @@ export const MainArea: React.FC<MainAreaProps> = ({
       const selectedIndex = currentCustomSelections.findIndex(
         (sel) => sel === locName || (sel.startsWith(locName) && /[①-⑳]$/.test(sel))
       );
-      const isSelected = selectedIndex !== -1 || activeLocation === locName;
+      const isSelected = selectedIndex !== -1 || activeLocationBase === locName;
       return {
         key: `cat-loc-extra:${locName}`,
-        label: selectedIndex !== -1 ? currentCustomSelections[selectedIndex] : locName,
+        label:
+          selectedIndex !== -1
+            ? currentCustomSelections[selectedIndex]
+            : activeLocationBase === locName && activeLocation
+              ? activeLocation
+              : locName,
         isSelected,
         onSelect: () => handleLocationToggle(locName),
       };
@@ -639,100 +686,49 @@ export const MainArea: React.FC<MainAreaProps> = ({
     return '';
   };
 
-  // ラジアルメニュー用ボタンを横並びにまとめて描画（全モード共通: 場所・方向・部位の3つ、内部・傾斜は上部に建物種別カテゴリー切替チップ付き）
-  const renderRadialMenuSection = (isExternalMode: boolean) => (
-    <section
-      style={{
-        border: '2px solid var(--border-color)',
-        borderRadius: '8px',
-        padding: '10px 12px',
-        backgroundColor: '#ffffff',
-      }}
-    >
-      <div
+  // 内部・傾斜モード通常表示用：場所カテゴリー切替タブ＋通常ボタン一覧＋番号①〜⑩選択バー
+  const renderCategorizedLocationSection = () => {
+    const items = buildCategorizedLocationRadialItems();
+    const currentSelectedFull = getCurrentSelectedLocationLabel();
+    const currentSelectedBase = currentSelectedFull ? currentSelectedFull.replace(/[①-⑳]$/, '') : '';
+
+    return (
+      <section
         style={{
-          fontWeight: 'bold',
-          fontSize: '0.9rem',
-          marginBottom: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '6px',
+          border: '2px solid var(--border-color)',
+          borderRadius: '8px',
+          padding: '10px 12px',
+          backgroundColor: '#ffffff',
         }}
       >
-        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Compass size={17} />
-          ②場所・③方向・④部位
-        </span>
-        <span style={{ fontSize: '0.73rem', color: '#666', fontWeight: 'normal' }}>
-          ※タップ / 長押しスライドで選択
-        </span>
-      </div>
-
-      {/* 内部・傾斜モード用：建物種別カテゴリー切替チップ ＋ 設定ボタン */}
-      {!isExternalMode && (
         <div
           style={{
+            fontWeight: 'bold',
+            fontSize: '0.95rem',
+            marginBottom: '8px',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
             gap: '6px',
-            marginBottom: '10px',
-            paddingBottom: '8px',
-            borderBottom: '1px solid #e2e8f0',
           }}
         >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-              overflowX: 'auto',
-              flex: 1,
-              paddingBottom: '2px',
-            }}
-          >
-            {locationCategories.map((cat) => {
-              const isActive = activeLocationCategory?.id === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setActiveLocationCategoryId(cat.id)}
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: '0.78rem',
-                    fontWeight: 'bold',
-                    borderRadius: '14px',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    border: isActive ? '2px solid #2563eb' : '1.5px solid #cbd5e1',
-                    backgroundColor: isActive ? '#2563eb' : '#f8fafc',
-                    color: isActive ? '#ffffff' : '#334155',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {cat.name}
-                  <span style={{ fontSize: '0.68rem', marginLeft: '3px', opacity: 0.85 }}>
-                    ({cat.locations.length})
-                  </span>
-                </button>
-              );
-            })}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <MapPin size={18} />
+            ② 場所グループ
           </div>
           <button
             type="button"
             onClick={() => setIsLocationCategoryModalOpen(true)}
-            title="場所カテゴリーの編集・割当（最大12個）"
+            title="場所カテゴリーの追加・編集・割当（別カテゴリーとの重複登録可）"
             style={{
-              padding: '4px 8px',
+              padding: '3px 8px',
               fontSize: '0.75rem',
               fontWeight: 'bold',
               borderRadius: '6px',
               border: '1.5px solid #94a3b8',
-              backgroundColor: '#ffffff',
+              backgroundColor: '#f8fafc',
               color: '#334155',
               whiteSpace: 'nowrap',
-              flexShrink: 0,
               display: 'inline-flex',
               alignItems: 'center',
               gap: '3px',
@@ -742,108 +738,337 @@ export const MainArea: React.FC<MainAreaProps> = ({
             設定
           </button>
         </div>
-      )}
 
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: '14px',
-          padding: '2px 0',
-          touchAction: 'pan-y',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '72px', flexShrink: 0 }}>
-          <span
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 'bold',
-              color: '#334155',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '3px',
-              whiteSpace: 'nowrap',
-              maxWidth: '108px',
-            }}
-          >
-            <MapPin size={13} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {isExternalMode ? '② 場所' : `② ${activeLocationCategory?.name || '場所'}`}
-            </span>
-          </span>
-          {isExternalMode ? (
-            <PartRadialMenu
-              items={buildExternalLocationRadialItems()}
-              placeholderLabel="場所"
-              triggerIcon={<MapPin size={22} />}
-              triggerTitle="タップまたは長押しスライドで場所を選択"
-              emptyMessage="場所未登録"
-              onSwapItems={handleSwapExternalLocations}
-            />
-          ) : (
-            <PartRadialMenu
-              items={buildCategorizedLocationRadialItems()}
-              placeholderLabel="場所"
-              triggerIcon={<MapPin size={22} />}
-              triggerTitle={`タップまたは長押しスライドで「${activeLocationCategory?.name || '場所'}」を選択`}
-              overrideSelectionLabel={getCurrentSelectedLocationLabel()}
-              onEmptyClick={() => setIsLocationCategoryModalOpen(true)}
-              emptyMessage="場所未割当"
-              onSwapItems={handleSwapCategorizedLocations}
-            />
-          )}
+        {/* 場所カテゴリー切替タブ */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            overflowX: 'auto',
+            paddingBottom: '4px',
+            marginBottom: '6px',
+          }}
+        >
+          {locationCategories.map((cat) => {
+            const isActive = activeLocationCategory?.id === cat.id;
+            const hasSelected = Boolean(currentSelectedBase && cat.locations.includes(currentSelectedBase));
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setActiveLocationCategoryId(cat.id)}
+                style={{
+                  position: 'relative',
+                  padding: '5px 11px',
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  borderRadius: '14px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  border: isActive ? '2px solid #2563eb' : '1.5px solid #cbd5e1',
+                  backgroundColor: isActive ? '#2563eb' : '#f8fafc',
+                  color: isActive ? '#ffffff' : '#334155',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {cat.name}
+                <span style={{ fontSize: '0.7rem', marginLeft: '3px', opacity: 0.85 }}>
+                  ({cat.locations.length})
+                </span>
+                {hasSelected && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: '2px',
+                      right: '4px',
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '50%',
+                      backgroundColor: isActive ? '#fef08a' : '#2563eb',
+                    }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '72px', flexShrink: 0 }}>
-          <span
+        {/* 選択中カテゴリーの場所ボタン一覧（通常ボタン） */}
+        {items.length > 0 ? (
+          <div
+            className="button-grid-3"
             style={{
-              fontSize: '0.76rem',
-              fontWeight: 'bold',
-              color: '#334155',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '3px',
-              whiteSpace: 'nowrap',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(75px, 1fr))',
+              gap: '6px',
+              marginTop: '4px',
             }}
           >
-            <Compass size={13} style={{ flexShrink: 0 }} />
-            ③ 方向
+            {items.map((item) => {
+              const adaptiveStyle = getAdaptiveButtonTextStyle(item.label, '0.95rem');
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`btn ${item.isSelected ? 'selected' : ''}`}
+                  onClick={item.onSelect}
+                  style={{
+                    height: '48px',
+                    fontSize: '0.95rem',
+                    padding: '4px',
+                    fontWeight: 'bold',
+                    ...adaptiveStyle,
+                  }}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: '14px 8px',
+              textAlign: 'center',
+              fontSize: '0.82rem',
+              color: '#64748b',
+              backgroundColor: '#f8fafc',
+              borderRadius: '6px',
+              border: '1px dashed #cbd5e1',
+              marginTop: '4px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <span>「{activeLocationCategory?.name || 'カテゴリー'}」に場所ボタンが割り当てられていません</span>
+            <button
+              type="button"
+              onClick={() => setIsLocationCategoryModalOpen(true)}
+              style={{
+                padding: '5px 12px',
+                fontSize: '0.78rem',
+                fontWeight: 'bold',
+                backgroundColor: '#eff6ff',
+                borderColor: '#2563eb',
+                color: '#1d4ed8',
+              }}
+            >
+              <Settings size={13} />
+              場所を割り当てる
+            </button>
+          </div>
+        )}
+
+        {/* 場所番号 ①〜⑩ 選択バー（④〜⑩は基本非表示） */}
+        {renderLocationNumberSelector()}
+      </section>
+    );
+  };
+
+  // 各グループの右側に配置する個別「切替」ボタン（通常ボタン ⇔ ラジアルメニュー）
+  const renderGroupModeToggleButton = (group: keyof GroupInputModes) => {
+    const isRadial = groupInputModes[group] === 'radial';
+    return (
+      <button
+        type="button"
+        onClick={() => toggleGroupInputMode(group)}
+        title={isRadial ? '通常ボタン表示に戻す' : 'ラジアルメニューに切り替える'}
+        style={{
+          padding: '3px 8px',
+          fontSize: '0.74rem',
+          fontWeight: 'bold',
+          borderRadius: '6px',
+          border: isRadial ? '1.5px solid #2563eb' : '1.5px solid #94a3b8',
+          backgroundColor: isRadial ? '#eff6ff' : '#f8fafc',
+          color: isRadial ? '#1d4ed8' : '#334155',
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '3px',
+          cursor: 'pointer',
+        }}
+      >
+        <Compass size={12} />
+        切替
+      </button>
+    );
+  };
+
+  // 外部モード用：② 場所グループ（右側に切替ボタン付き）
+  const renderExternalLocationGroupSection = () => {
+    const isRadial = groupInputModes.location === 'radial';
+    return (
+      <section
+        style={{
+          border: '2px solid var(--border-color)',
+          borderRadius: '8px',
+          padding: '10px 12px',
+          backgroundColor: '#ffffff',
+        }}
+      >
+        <div
+          style={{
+            fontWeight: 'bold',
+            fontSize: '0.95rem',
+            marginBottom: '8px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <MapPin size={18} />
+            ② 場所グループ
           </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '0.73rem', color: '#666', fontWeight: 'normal' }}>
+              {isRadial ? '※ラジアル' : '※1つのみ選択'}
+            </span>
+            {renderGroupModeToggleButton('location')}
+          </div>
+        </div>
+
+        {isRadial ? (
+          <PartRadialMenu
+            items={buildExternalLocationRadialItems()}
+            placeholderLabel="場所"
+            triggerIcon={<MapPin size={22} />}
+            triggerTitle="タップまたは長押しスライドで場所を選択"
+            emptyMessage="場所ボタンが登録されていません。下エリアから追加してください。"
+            onSwapItems={handleSwapExternalLocations}
+          />
+        ) : (
+          renderUnifiedCategoryButtons('場所', DEFAULT_LOCATION_OPTIONS, locationOptions, 'location', { height: '48px', fontSize: '0.95rem', padding: '4px', fontWeight: 'bold' }, 'repeat(6, 1fr)')
+        )}
+      </section>
+    );
+  };
+
+  // 全モード共通：③ 方向グループ（右側に切替ボタン付き）
+  const renderDirectionGroupSection = () => {
+    const isRadial = groupInputModes.direction === 'radial';
+    return (
+      <section
+        style={{
+          border: '2px solid var(--border-color)',
+          borderRadius: '8px',
+          padding: '10px 12px',
+          backgroundColor: '#ffffff',
+        }}
+      >
+        <div
+          style={{
+            fontWeight: 'bold',
+            fontSize: '0.95rem',
+            marginBottom: '8px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Compass size={18} />
+            ③ 方向グループ
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '0.73rem', color: '#666', fontWeight: 'normal' }}>
+              {isRadial ? '※ラジアル' : '※最大2つ選択可'}
+            </span>
+            {renderGroupModeToggleButton('direction')}
+          </div>
+        </div>
+
+        {isRadial ? (
           <DirectionRadialMenu
             selectedDirections={selection.directions}
             onSelectDirections={handleDirectionsSet}
           />
+        ) : (
+          <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            {directionOptions.map((dir) => {
+              const isSelected = selection.directions.includes(dir);
+              const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
+              return (
+                <button
+                  key={dir}
+                  type="button"
+                  className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
+                  onClick={() => {
+                    if (suppressClickRef.current) return;
+                    handleDirectionToggle(dir);
+                  }}
+                  {...dragEvents}
+                  style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
+                >
+                  {dir}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  // 全モード共通：④ 部位グループ（右側に切替ボタン付き）
+  const renderPartGroupSection = (showSingleHint: boolean) => {
+    const isRadial = groupInputModes.part === 'radial';
+    return (
+      <section
+        style={{
+          border: '2px solid var(--border-color)',
+          borderRadius: '8px',
+          padding: '10px 12px',
+          backgroundColor: '#ffffff',
+        }}
+      >
+        <div
+          style={{
+            fontWeight: 'bold',
+            fontSize: '0.95rem',
+            marginBottom: '8px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Box size={18} />
+            ④ 部位グループ
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {(isRadial || showSingleHint) && (
+              <span style={{ fontSize: '0.73rem', color: '#666', fontWeight: 'normal' }}>
+                {isRadial ? '※ラジアル' : '※1つのみ選択'}
+              </span>
+            )}
+            {renderGroupModeToggleButton('part')}
+          </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '72px', flexShrink: 0 }}>
-          <span
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 'bold',
-              color: '#334155',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '3px',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <Box size={13} style={{ flexShrink: 0 }} />
-            ④ 部位
-          </span>
+        {isRadial ? (
           <PartRadialMenu
             items={buildPartRadialItems()}
-            emptyMessage="部位未登録"
+            emptyMessage="部位ボタンが登録されていません。下エリアから追加してください。"
             onSwapItems={handleSwapParts}
           />
-        </div>
-      </div>
-    </section>
-  );
+        ) : (
+          renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
+            <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
+              部位ボタンが登録されていません。下エリアから追加してください。
+            </p>
+          )
+        )}
+      </section>
+    );
+  };
 
   // ラジアルメニュー用：方位配列を直接設定
   const handleDirectionsSet = (dirs: string[]) => {
@@ -1422,7 +1647,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
   const [newButtonName, setNewButtonName] = useState('');
   const [newButtonCategory, setNewButtonCategory] = useState<CustomButtonCategory>('部位');
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
-  const [locationModalBtn, setLocationModalBtn] = useState<CustomButtonConfig | null>(null);
+  // （部屋番号選択モーダルは撤廃し、場所グループ下部の番号ボタン①〜⑩で直接選択する）
   const touchTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // 外部用カスタムボタン管理エリアのアコーディオン開閉状態（使わない時は折りたたんで表示を小さく）
@@ -1547,69 +1772,69 @@ export const MainArea: React.FC<MainAreaProps> = ({
       return;
     }
     if (btnConfig?.category === '場所') {
-      // 内部モード、または傾斜モードで内部由来の場所ボタン → 部屋番号選択ポップアップを表示
-      const isFromInternal = internalCustomButtons.some(
-        (b) => b.name === btnName && b.category === '場所' && !b.isVoice
+      // 全モード共通：モーダルを出さずに直接トグル（番号①〜⑩は場所グループ下部ボタンで付与・解除）
+      const baseName = btnName;
+
+      // カスタム「場所」ボタンの名前一覧（重複排除）
+      const customLocationNames = new Set(
+        [...internalCustomButtons, ...externalCustomButtons, ...inclinationCustomButtons]
+          .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
+          .map((b) => b.name)
       );
-      if (isModeInternal || (isModeInclination && isFromInternal)) {
-        setLocationModalBtn(btnConfig);
-      } else {
-        // 外部モード、または傾斜モードで外部由来の場所ボタン → 部屋番号不要のため直接トグル
-        const baseName = btnName;
 
-        // カスタム「場所」ボタンの名前一覧（重複排除）
-        const customLocationNames = new Set(
-          [...internalCustomButtons, ...externalCustomButtons, ...inclinationCustomButtons]
-            .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
-            .map((b) => b.name)
+      // 既存のカスタム場所選択を全モードから除去（ラジオ動作）
+      const removeAllCustomLocations = (selections: string[]) =>
+        selections.filter(
+          (item) =>
+            !customLocationNames.has(item) &&
+            ![...customLocationNames].some((cn) => item.startsWith(cn) && /[①-⑳]$/.test(item))
         );
 
-        // 既存のカスタム場所選択を全モードから除去（ラジオ動作）
-        const removeAllCustomLocations = (selections: string[]) =>
-          selections.filter(
-            (item) =>
-              !customLocationNames.has(item) &&
-              ![...customLocationNames].some((cn) => item.startsWith(cn) && /[①-⑳]$/.test(item))
-          );
+      // 現在のモードで対象ボタンが選択中かチェック
+      const isCurrentlySelected = currentCustomSelections.some(
+        (item) => item === baseName || (item.startsWith(baseName) && /[①-⑳]$/.test(item))
+      );
 
-        // 現在のモードで対象ボタンが選択中かチェック
-        const isCurrentlySelected = currentCustomSelections.some(
-          (item) => item === baseName || (item.startsWith(baseName) && /[①-⑳]$/.test(item))
-        );
-
-        const makeNext = (selections: string[]) => {
-          const cleaned = removeAllCustomLocations(selections);
-          if (isCurrentlySelected) {
-            // 選択中なら解除
-            return cleaned;
-          } else {
-            // 未選択なら接尾辞なしで追加
-            return [...cleaned, baseName];
-          }
-        };
-
-        // 選択する場合は固定場所もクリア
-        const nextLocation = !isCurrentlySelected
-          ? { ...selection.location, selectedLocation: null, isBuilding: false }
-          : selection.location;
-
-        if (isModeInclination) {
-          onChangeSelection({
-            ...selection,
-            location: nextLocation,
-            internalSelections: removeAllCustomLocations(selection.internalSelections || []),
-            externalSelections: removeAllCustomLocations(selection.externalSelections || []),
-            inclinationSelections: makeNext(selection.inclinationSelections || []),
-          });
+      const makeNext = (selections: string[]) => {
+        const cleaned = removeAllCustomLocations(selections);
+        if (isCurrentlySelected) {
+          // 選択中なら解除
+          return cleaned;
         } else {
-          onChangeSelection({
-            ...selection,
-            location: nextLocation,
-            internalSelections: removeAllCustomLocations(selection.internalSelections || []),
-            externalSelections: makeNext(selection.externalSelections || []),
-            inclinationSelections: removeAllCustomLocations(selection.inclinationSelections || []),
-          });
+          // 未選択なら接尾辞なしで追加
+          return [...cleaned, baseName];
         }
+      };
+
+      // 選択する場合は固定場所もクリア
+      const nextLocation = !isCurrentlySelected
+        ? { ...selection.location, selectedLocation: null, isBuilding: false }
+        : selection.location;
+
+      if (isModeInternal) {
+        onChangeSelection({
+          ...selection,
+          location: nextLocation,
+          internalSelections: makeNext(selection.internalSelections || []),
+          externalSelections: removeAllCustomLocations(selection.externalSelections || []),
+          inclinationSelections: removeAllCustomLocations(selection.inclinationSelections || []),
+        });
+      } else if (isModeInclination) {
+        onChangeSelection({
+          ...selection,
+          location: nextLocation,
+          internalSelections: removeAllCustomLocations(selection.internalSelections || []),
+          externalSelections: removeAllCustomLocations(selection.externalSelections || []),
+          inclinationSelections: makeNext(selection.inclinationSelections || []),
+        });
+      } else {
+        onChangeSelection({
+          ...selection,
+          location: nextLocation,
+          internalSelections: removeAllCustomLocations(selection.internalSelections || []),
+          externalSelections: makeNext(selection.externalSelections || []),
+          inclinationSelections: removeAllCustomLocations(selection.inclinationSelections || []),
+        });
       }
       return;
     }
@@ -1735,70 +1960,179 @@ export const MainArea: React.FC<MainAreaProps> = ({
     }
   };
 
-  // 場所ボタンの番号記号（①〜⑨）選択ハンドラー
-  const handleSelectLocationNumber = (suffix: string | null) => {
-    if (!locationModalBtn) return;
-
-    const baseName = locationModalBtn.name;
-
-    // カスタム「場所」ボタンの名前一覧（重複排除）
+  // 現在選択中の場所に部屋番号（①〜⑩）を直接付与・切替・解除するハンドラー
+  const handleToggleLocationNumber = (num: string) => {
     const customLocationNames = new Set(
       [...internalCustomButtons, ...externalCustomButtons, ...inclinationCustomButtons]
         .filter((b) => b.category === '場所' && !b.isVoice && b.name !== '音声入力')
         .map((b) => b.name)
     );
 
-    // 既存のカスタム場所選択を全て除去してラジオ動作を実現
-    const removeAllCustomLocations = (selections: string[]) =>
-      selections.filter(
-        (item) =>
-          !customLocationNames.has(item) &&
-          ![...customLocationNames].some((cn) => item.startsWith(cn) && /[①-⑳]$/.test(item))
-      );
+    const isCustomLocationItem = (item: string) =>
+      customLocationNames.has(item) ||
+      Array.from(customLocationNames).some((cn) => item.startsWith(cn) && /[①-⑳]$/.test(item));
 
-    const makeNext = (selections: string[]) => {
-      const cleaned = removeAllCustomLocations(selections);
-      if (suffix === null) {
-        // 選択解除
-        return cleaned;
+    const currentSelections = isModeInternal
+      ? (selection.internalSelections || [])
+      : isModeInclination
+        ? (selection.inclinationSelections || [])
+        : (selection.externalSelections || []);
+
+    const selectedCustomIdx = currentSelections.findIndex(isCustomLocationItem);
+
+    if (selectedCustomIdx !== -1) {
+      const currentFull = currentSelections[selectedCustomIdx];
+      const baseName = currentFull.replace(/[①-⑳]$/, '');
+      const currentSuffixMatch = currentFull.match(/[①-⑳]$/);
+      const currentSuffix = currentSuffixMatch ? currentSuffixMatch[0] : '';
+      const nextFull = currentSuffix === num ? baseName : `${baseName}${num}`;
+
+      const updatedSelections = [...currentSelections];
+      updatedSelections[selectedCustomIdx] = nextFull;
+
+      if (isModeInternal) {
+        onChangeSelection({ ...selection, internalSelections: updatedSelections });
+      } else if (isModeInclination) {
+        onChangeSelection({ ...selection, inclinationSelections: updatedSelections });
       } else {
-        const newName = `${baseName}${suffix}`;
-        return [...cleaned, newName];
+        onChangeSelection({ ...selection, externalSelections: updatedSelections });
       }
-    };
-
-    // 固定場所ボタンの選択もクリア（ラジオ動作）
-    const nextLocation = suffix !== null
-      ? { ...selection.location, selectedLocation: null, isBuilding: false }
-      : selection.location;
-
-    if (isModeInternal) {
-      onChangeSelection({
-        ...selection,
-        location: nextLocation,
-        internalSelections: makeNext(selection.internalSelections || []),
-        externalSelections: removeAllCustomLocations(selection.externalSelections || []),
-        inclinationSelections: removeAllCustomLocations(selection.inclinationSelections || []),
-      });
-    } else if (isModeInclination) {
-      onChangeSelection({
-        ...selection,
-        location: nextLocation,
-        internalSelections: removeAllCustomLocations(selection.internalSelections || []),
-        externalSelections: removeAllCustomLocations(selection.externalSelections || []),
-        inclinationSelections: makeNext(selection.inclinationSelections || []),
-      });
-    } else {
-      onChangeSelection({
-        ...selection,
-        location: nextLocation,
-        internalSelections: removeAllCustomLocations(selection.internalSelections || []),
-        externalSelections: makeNext(selection.externalSelections || []),
-        inclinationSelections: removeAllCustomLocations(selection.inclinationSelections || []),
-      });
+      return;
     }
 
-    setLocationModalBtn(null);
+    // 固定場所（建物・土間 等）が選択されている場合
+    if (activeLocation) {
+      const baseName = activeLocation.replace(/[①-⑳]$/, '');
+      const currentSuffixMatch = activeLocation.match(/[①-⑳]$/);
+      const currentSuffix = currentSuffixMatch ? currentSuffixMatch[0] : '';
+      const nextFull = currentSuffix === num ? baseName : `${baseName}${num}`;
+
+      onChangeSelection({
+        ...selection,
+        location: {
+          ...selection.location,
+          selectedLocation: nextFull,
+          isBuilding: baseName === '建物',
+        },
+      });
+    }
+  };
+
+  // 場所グループ下部の番号選択バー（①〜③を常時表示、④〜⑩は基本非表示でトグル展開）
+  const renderLocationNumberSelector = () => {
+    const PRIMARY_NUMS = ['①', '②', '③'];
+    const EXTENDED_NUMS = ['④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+
+    const currentLocLabel = getCurrentSelectedLocationLabel();
+    const hasSelectedLocation = Boolean(currentLocLabel);
+    const currentNumMatch = currentLocLabel.match(/[①-⑩]$/);
+    const currentNum = currentNumMatch ? currentNumMatch[0] : '';
+    const isExtendedNumSelected = Boolean(currentNum && EXTENDED_NUMS.includes(currentNum));
+
+    return (
+      <div
+        style={{
+          marginTop: '8px',
+          paddingTop: '8px',
+          borderTop: '1px solid #e2e8f0',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <span
+            style={{
+              fontSize: '0.74rem',
+              fontWeight: 'bold',
+              color: hasSelectedLocation ? '#475569' : '#94a3b8',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            番号:
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '5px', flex: 1 }}>
+            {PRIMARY_NUMS.map((num) => {
+              const isSelected = currentNum === num;
+              return (
+                <button
+                  key={num}
+                  type="button"
+                  disabled={!hasSelectedLocation}
+                  className={`btn ${isSelected ? 'selected' : ''}`}
+                  onClick={() => handleToggleLocationNumber(num)}
+                  style={{
+                    height: '34px',
+                    padding: '0 4px',
+                    fontSize: '0.95rem',
+                    fontWeight: 'bold',
+                  }}
+                >
+                  {num}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowExtendedLocationNumbers((prev) => !prev)}
+            style={{
+              height: '34px',
+              padding: '0 8px',
+              fontSize: '0.75rem',
+              fontWeight: 'bold',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              borderRadius: '6px',
+              border: isExtendedNumSelected && !showExtendedLocationNumbers
+                ? '2px solid #2563eb'
+                : '1.5px solid #cbd5e1',
+              backgroundColor: isExtendedNumSelected && !showExtendedLocationNumbers
+                ? '#eff6ff'
+                : '#f8fafc',
+              color: isExtendedNumSelected && !showExtendedLocationNumbers
+                ? '#1d4ed8'
+                : '#475569',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+            }}
+            title={showExtendedLocationNumbers ? '④〜⑩を閉じる' : '④〜⑩を表示'}
+          >
+            <span>
+              {isExtendedNumSelected && !showExtendedLocationNumbers ? `④〜⑩(${currentNum})` : '④〜⑩'}
+            </span>
+            {showExtendedLocationNumbers ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+        </div>
+
+        {showExtendedLocationNumbers && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px' }}>
+            {EXTENDED_NUMS.map((num) => {
+              const isSelected = currentNum === num;
+              return (
+                <button
+                  key={num}
+                  type="button"
+                  disabled={!hasSelectedLocation}
+                  className={`btn ${isSelected ? 'selected' : ''}`}
+                  onClick={() => handleToggleLocationNumber(num)}
+                  style={{
+                    height: '34px',
+                    padding: '0',
+                    fontSize: '0.9rem',
+                    fontWeight: 'bold',
+                  }}
+                >
+                  {num}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   };
 
   // カスタム損傷数値 (W/L) 変更ヘルパー
@@ -2700,7 +3034,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
             const btnName = item.name;
             const adaptiveStyle = getAdaptiveButtonTextStyle(btnName, buttonStyle.fontSize);
             if (cat === '場所') {
-              const isSelected = activeLocation === btnName;
+              const isSelected = activeLocationBase === btnName;
+              const displayLabel = isSelected && activeLocation ? activeLocation : btnName;
               return (
                 <button
                   key={item.key}
@@ -2721,7 +3056,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
                     ...cursorStyle,
                   }}
                 >
-                  {btnName}
+                  {displayLabel}
                 </button>
               );
             } else if (cat === '部位') {
@@ -3035,6 +3370,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
 
       {isModeInternal ? (
         <>
+          <div className={isLandscapeMode ? 'landscape-grid' : 'portrait-stack'}>
+            <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
           {/* ① 内部用 階数グループ */}
           <section
             style={{
@@ -3145,244 +3482,14 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 内部用 場所グループ & ③ 方向グループ & ④ 部位グループ */}
-          {directionInputMode === 'radial' ? (
-            renderRadialMenuSection(false)
-          ) : (
-            <>
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <MapPin size={18} />
-                    ② 場所グループ
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 'normal' }}>
-                    ドラッグで行移動
-                  </div>
-                </div>
-
-            {/* 五十音行ボタン（あ、か、さ、た、な、は、ま、や、ら、わ、A） */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(11, 1fr)',
-                gap: '2px',
-                marginBottom: '8px',
-                backgroundColor: '#f3f4f6',
-                padding: '3px',
-                borderRadius: '6px',
-              }}
-            >
-              {KANA_GROUPS.map((kana) => {
-                const isActive = activeInternalKanaGroup === kana;
-                const isDragOver = dragOverKana === kana;
-                const hasSelected = currentSelectedInternalLocationKana === kana;
-
-                return (
-                  <button
-                    key={kana}
-                    type="button"
-                    data-drag-kana-target={kana}
-                    onClick={() => {
-                      if (suppressClickRef.current) return;
-                      setActiveInternalKanaGroup(kana);
-                    }}
-                    onDragOver={(e) => {
-                      if (draggedItem?.type === 'location') {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        setDragOverKana(kana);
-                      }
-                    }}
-                    onDragLeave={() => {
-                      if (dragOverKana === kana) setDragOverKana(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggedItem?.type === 'location') {
-                        handleDropButtonToKanaGroup(draggedItem.key, kana);
-                      }
-                      setDragOverKana(null);
-                      setDraggedItem(null);
-                    }}
-                    style={{
-                      position: 'relative',
-                      height: '34px',
-                      padding: '0',
-                      fontSize: '0.9rem',
-                      fontWeight: isActive ? 'bold' : '600',
-                      borderRadius: '4px',
-                      border: isDragOver
-                        ? '2px dashed #2563eb'
-                        : isActive
-                        ? '1px solid #2563eb'
-                        : '1px solid #d1d5db',
-                      backgroundColor: isDragOver
-                        ? '#dbeafe'
-                        : isActive
-                        ? '#2563eb'
-                        : '#ffffff',
-                      color: isActive ? '#ffffff' : '#374151',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      transition: 'all 0.15s ease',
-                      boxShadow: isActive ? '0 1px 3px rgba(37,99,235,0.3)' : 'none',
-                    }}
-                  >
-                    {kana}
-                    {/* 選択中の部屋がある場合のインジケーター（点） */}
-                    {hasSelected && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: '2px',
-                          right: '2px',
-                          width: '5px',
-                          height: '5px',
-                          borderRadius: '50%',
-                          backgroundColor: isActive ? '#fef08a' : '#2563eb',
-                        }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
+          {/* ② 内部用 場所グループ（場所カテゴリー） & ③ 方向グループ */}
+          {renderCategorizedLocationSection()}
+          {renderDirectionGroupSection()}
             </div>
+            <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
 
-            {/* 選択された行の場所ボタン */}
-            {renderUnifiedCategoryButtons(
-              '場所',
-              DEFAULT_LOCATION_OPTIONS,
-              locationOptions,
-              'location',
-              { height: '48px', fontSize: '0.95rem', padding: '4px', fontWeight: 'bold' },
-              'repeat(auto-fill, minmax(75px, 1fr))',
-              false,
-              activeInternalKanaGroup
-            ) || (
-              <div
-                style={{
-                  padding: '14px 8px',
-                  textAlign: 'center',
-                  fontSize: '0.82rem',
-                  color: '#9ca3af',
-                  backgroundColor: '#f9fafb',
-                  borderRadius: '6px',
-                  border: '1px dashed #e5e7eb',
-                  marginTop: '6px',
-                }}
-              >
-                「{activeInternalKanaGroup}」行の部屋ボタンはありません
-                <div style={{ fontSize: '0.72rem', color: '#b0b7c3', marginTop: '2px' }}>
-                  他の部屋ボタンを「{activeInternalKanaGroup}」へドラッグして移動できます
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* ③ 内部用 方向グループ */}
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Compass size={18} />
-                    ③ 方向グループ
-                  </span>
-                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                    ※最大2つ選択可
-                  </span>
-                </div>
-
-                <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-                  {directionOptions.map((dir) => {
-                    const isSelected = selection.directions.includes(dir);
-                    const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
-                    return (
-                      <button
-                        key={dir}
-                        type="button"
-                        className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
-                        onClick={() => {
-                          if (suppressClickRef.current) return;
-                          handleDirectionToggle(dir);
-                        }}
-                        {...dragEvents}
-                        style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
-                      >
-                        {dir}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* ④ 内部用 部位グループ */}
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '6px',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Box size={18} />
-                    ④ 部位グループ
-                  </span>
-                </div>
-
-                {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
-                  <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
-                    部位ボタンが登録されていません。下エリアから追加してください。
-                  </p>
-                )}
-              </section>
-            </>
-          )}
+          {/* ④ 部位グループ */}
+          {renderPartGroupSection(false)}
 
           {/* ⑤ 内部用 損傷グループ */}
           <section
@@ -3652,7 +3759,11 @@ export const MainArea: React.FC<MainAreaProps> = ({
               </div>
             )}
           </section>
+            </div>
+          </div>
 
+          {/* 使用頻度の低いグループ（状況・メモ）は下段に配置 */}
+          <div className={isLandscapeMode ? 'landscape-sub-grid' : 'portrait-stack'}>
           {/* ③ 状況グループ */}
           <section
             style={{
@@ -3757,6 +3868,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
 
           {/* メモグループ */}
           {renderMemoGroup('メモグループ')}
+          </div>
 
           {/* ④ ボタン管理・種類設定と並び替え */}
           <section
@@ -4048,6 +4160,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
         </>
       ) : isModeInclination ? (
         <>
+          <div className={isLandscapeMode ? 'landscape-grid' : 'portrait-stack'}>
+            <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
           {/* ① 傾斜用 階数グループ */}
           <section
             style={{
@@ -4121,244 +4235,14 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 傾斜用 場所グループ & ③ 方向グループ & ④ 部位グループ */}
-          {directionInputMode === 'radial' ? (
-            renderRadialMenuSection(false)
-          ) : (
-            <>
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <MapPin size={18} />
-                    ② 場所グループ
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: '#6b7280', fontWeight: 'normal' }}>
-                    ドラッグで行移動
-                  </div>
-                </div>
-
-            {/* 五十音行ボタン（あ、か、さ、た、な、は、ま、や、ら、わ、A） */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(11, 1fr)',
-                gap: '2px',
-                marginBottom: '8px',
-                backgroundColor: '#f3f4f6',
-                padding: '3px',
-                borderRadius: '6px',
-              }}
-            >
-              {KANA_GROUPS.map((kana) => {
-                const isActive = activeInternalKanaGroup === kana;
-                const isDragOver = dragOverKana === kana;
-                const hasSelected = currentSelectedInternalLocationKana === kana;
-
-                return (
-                  <button
-                    key={kana}
-                    type="button"
-                    data-drag-kana-target={kana}
-                    onClick={() => {
-                      if (suppressClickRef.current) return;
-                      setActiveInternalKanaGroup(kana);
-                    }}
-                    onDragOver={(e) => {
-                      if (draggedItem?.type === 'location') {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        setDragOverKana(kana);
-                      }
-                    }}
-                    onDragLeave={() => {
-                      if (dragOverKana === kana) setDragOverKana(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggedItem?.type === 'location') {
-                        handleDropButtonToKanaGroup(draggedItem.key, kana);
-                      }
-                      setDragOverKana(null);
-                      setDraggedItem(null);
-                    }}
-                    style={{
-                      position: 'relative',
-                      height: '34px',
-                      padding: '0',
-                      fontSize: '0.9rem',
-                      fontWeight: isActive ? 'bold' : '600',
-                      borderRadius: '4px',
-                      border: isDragOver
-                        ? '2px dashed #2563eb'
-                        : isActive
-                        ? '1px solid #2563eb'
-                        : '1px solid #d1d5db',
-                      backgroundColor: isDragOver
-                        ? '#dbeafe'
-                        : isActive
-                        ? '#2563eb'
-                        : '#ffffff',
-                      color: isActive ? '#ffffff' : '#374151',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      transition: 'all 0.15s ease',
-                      boxShadow: isActive ? '0 1px 3px rgba(37,99,235,0.3)' : 'none',
-                    }}
-                  >
-                    {kana}
-                    {/* 選択中の部屋がある場合のインジケーター（点） */}
-                    {hasSelected && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: '2px',
-                          right: '2px',
-                          width: '5px',
-                          height: '5px',
-                          borderRadius: '50%',
-                          backgroundColor: isActive ? '#fef08a' : '#2563eb',
-                        }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
+          {/* ② 傾斜用 場所グループ（場所カテゴリー） & ③ 方向グループ */}
+          {renderCategorizedLocationSection()}
+          {renderDirectionGroupSection()}
             </div>
+            <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
 
-            {/* 選択された行の場所ボタン */}
-            {renderUnifiedCategoryButtons(
-              '場所',
-              DEFAULT_LOCATION_OPTIONS,
-              locationOptions,
-              'location',
-              { height: '48px', fontSize: '0.95rem', padding: '4px', fontWeight: 'bold' },
-              'repeat(auto-fill, minmax(75px, 1fr))',
-              false,
-              activeInternalKanaGroup
-            ) || (
-              <div
-                style={{
-                  padding: '14px 8px',
-                  textAlign: 'center',
-                  fontSize: '0.82rem',
-                  color: '#9ca3af',
-                  backgroundColor: '#f9fafb',
-                  borderRadius: '6px',
-                  border: '1px dashed #e5e7eb',
-                  marginTop: '6px',
-                }}
-              >
-                「{activeInternalKanaGroup}」行の部屋ボタンはありません
-                <div style={{ fontSize: '0.72rem', color: '#b0b7c3', marginTop: '2px' }}>
-                  他の部屋ボタンを「{activeInternalKanaGroup}」へドラッグして移動できます
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* ③ 傾斜用 方向グループ */}
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Compass size={18} />
-                    ③ 方向グループ
-                  </span>
-                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                    ※最大2つ選択可
-                  </span>
-                </div>
-
-                <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-                  {directionOptions.map((dir) => {
-                    const isSelected = selection.directions.includes(dir);
-                    const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
-                    return (
-                      <button
-                        key={dir}
-                        type="button"
-                        className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
-                        onClick={() => {
-                          if (suppressClickRef.current) return;
-                          handleDirectionToggle(dir);
-                        }}
-                        {...dragEvents}
-                        style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
-                      >
-                        {dir}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* ④ 傾斜用 部位グループ */}
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '6px',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Box size={18} />
-                    ④ 部位グループ
-                  </span>
-                </div>
-
-                {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)') || (
-                  <p style={{ fontSize: '0.85rem', color: '#888', margin: 0, padding: '8px 0', textAlign: 'center' }}>
-                    部位ボタンが登録されていません。下エリアから追加してください。
-                  </p>
-                )}
-              </section>
-            </>
-          )}
+          {/* ④ 部位グループ */}
+          {renderPartGroupSection(false)}
 
           {/* ④ 傾斜数値入力セクション（数値1 / 数値2） */}
           <section
@@ -4498,7 +4382,11 @@ export const MainArea: React.FC<MainAreaProps> = ({
               );
             })}
           </section>
+            </div>
+          </div>
 
+          {/* 使用頻度の低いグループ（状況・メモ）は下段に配置 */}
+          <div className={isLandscapeMode ? 'landscape-sub-grid' : 'portrait-stack'}>
           {/* ⑤ 状況グループ */}
           <section
             style={{
@@ -4603,6 +4491,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
 
           {/* メモグループ */}
           {renderMemoGroup('メモグループ')}
+          </div>
 
           {/* ⑥ 傾斜用カスタムボタン管理エリア */}
           <section
@@ -4898,6 +4787,8 @@ export const MainArea: React.FC<MainAreaProps> = ({
             <span style={{ fontSize: '0.95rem' }}>ボタン選択（①階数 ②場所 ③方向 ④部位 ⑤損傷 ⑥状況）</span>
           </div>
 
+          <div className={isLandscapeMode ? 'landscape-grid' : 'portrait-stack'}>
+            <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
           {/* ① 階数グループ */}
           <section
             style={{
@@ -5008,123 +4899,14 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 場所グループ & ③ 方向グループ & ④ 部位グループ */}
-          {directionInputMode === 'radial' ? (
-            renderRadialMenuSection(true)
-          ) : (
-            <>
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  backgroundColor: '#ffffff',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <MapPin size={18} />
-                    ② 場所グループ
-                  </span>
-                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                    ※1つのみ選択
-                  </span>
-                </div>
+          {/* ② 外部用 場所グループ & ③ 方向グループ */}
+          {renderExternalLocationGroupSection()}
+          {renderDirectionGroupSection()}
+            </div>
+            <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
 
-                {/* 場所ボタン */}
-                {renderUnifiedCategoryButtons('場所', DEFAULT_LOCATION_OPTIONS, locationOptions, 'location', { height: '48px', fontSize: '0.95rem', padding: '4px', fontWeight: 'bold' }, 'repeat(6, 1fr)')}
-              </section>
-
-              {/* ③ 方向グループ */}
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Compass size={18} />
-                    ③ 方向グループ
-                  </span>
-                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                    ※最大2つ選択可
-                  </span>
-                </div>
-
-                <div className="button-grid-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-                  {directionOptions.map((dir) => {
-                    const isSelected = selection.directions.includes(dir);
-                    const { dragClass, cursorStyle, dragEvents } = getDragProps('direction', dir);
-                    return (
-                      <button
-                        key={dir}
-                        type="button"
-                        className={`btn ${isSelected ? 'selected' : ''} ${dragClass}`}
-                        onClick={() => {
-                          if (suppressClickRef.current) return;
-                          handleDirectionToggle(dir);
-                        }}
-                        {...dragEvents}
-                        style={{ height: '48px', fontSize: '1.05rem', ...cursorStyle }}
-                      >
-                        {dir}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* ④ 部位グループ */}
-              <section
-                style={{
-                  border: '2px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                }}
-              >
-                <div
-                  style={{
-                    fontWeight: 'bold',
-                    fontSize: '0.95rem',
-                    marginBottom: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Box size={18} />
-                    ④ 部位グループ
-                  </span>
-                  <span style={{ fontSize: '0.75rem', color: '#666', fontWeight: 'normal' }}>
-                    ※1つのみ選択
-                  </span>
-                </div>
-
-                {renderUnifiedCategoryButtons('部位', DEFAULT_PART_OPTIONS, partOptions, 'part', { height: '48px', fontSize: '0.95rem', padding: '4px' }, 'repeat(4, 1fr)')}
-              </section>
-            </>
-          )}
+          {/* ④ 部位グループ */}
+          {renderPartGroupSection(true)}
 
           {/* ⑤ 損傷グループ */}
           <section
@@ -5397,9 +5179,11 @@ export const MainArea: React.FC<MainAreaProps> = ({
               </div>
             )}
           </section>
+            </div>
+          </div>
 
-
-
+          {/* 使用頻度の低いグループ（状況・メモ）は下段に配置 */}
+          <div className={isLandscapeMode ? 'landscape-sub-grid' : 'portrait-stack'}>
           {/* ⑥ 状況グループ */}
           <section
             style={{
@@ -5504,6 +5288,7 @@ export const MainArea: React.FC<MainAreaProps> = ({
 
           {/* メモグループ */}
           {renderMemoGroup('メモグループ')}
+          </div>
 
           {/* 外部用カスタムボタン管理・種類設定 */}
           <section
@@ -5778,103 +5563,6 @@ export const MainArea: React.FC<MainAreaProps> = ({
           </section>
         </>
       )}
-
-      {/* 「場所」カテゴリの番号選択ポップアップ modal (提案2) */}
-      {
-        locationModalBtn && (() => {
-          const baseName = locationModalBtn.name;
-          const currentSelections = currentCustomSelections;
-          const currentSelectedFullName = currentSelections.find(
-            (item) => item === baseName || (item.startsWith(baseName) && /[①-⑳]$/.test(item))
-          );
-
-          const circleNumbers = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
-
-          return (
-            <div className="modal-overlay" onClick={() => setLocationModalBtn(null)}>
-              <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '360px' }}>
-                <div className="modal-header" style={{ paddingBottom: '8px' }}>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <MapPin size={18} color="#0d6efd" />
-                    「{baseName}」の番号を選択
-                  </h3>
-                </div>
-
-                <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <p style={{ fontSize: '0.82rem', color: '#666', margin: 0 }}>
-                    付与する部屋番号（①〜⑨）を選択してください。
-                  </p>
-
-                  {/* 番号選択エリア */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {/* 番号なし（ベース名称） */}
-                    <button
-                      type="button"
-                      className={`btn ${currentSelectedFullName === baseName ? 'selected' : ''}`}
-                      onClick={() => handleSelectLocationNumber('')}
-                      style={{
-                        height: '40px',
-                        fontSize: '0.95rem',
-                        fontWeight: 'bold',
-                        width: '100%',
-                      }}
-                    >
-                      番号なし（{baseName}）
-                    </button>
-
-                    {/* ① 〜 ⑨ のグリッド */}
-                    <div className="button-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
-                      {circleNumbers.map((num) => {
-                        const fullName = `${baseName}${num}`;
-                        const isSelected = currentSelectedFullName === fullName;
-
-                        return (
-                          <button
-                            key={num}
-                            type="button"
-                            className={`btn ${isSelected ? 'selected' : ''}`}
-                            onClick={() => handleSelectLocationNumber(num)}
-                            style={{
-                              height: '44px',
-                              fontSize: '1.1rem',
-                              fontWeight: 'bold',
-                            }}
-                          >
-                            {num}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '12px' }}>
-                  {currentSelectedFullName ? (
-                    <button
-                      type="button"
-                      className="btn-danger"
-                      onClick={() => handleSelectLocationNumber(null)}
-                      style={{ flex: 1, padding: '8px 12px' }}
-                    >
-                      選択解除
-                    </button>
-                  ) : (
-                    <div style={{ flex: 1 }} />
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setLocationModalBtn(null)}
-                    style={{ minWidth: '80px', padding: '8px 12px' }}
-                  >
-                    閉じる
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })()
-      }
 
       {/* 場所カテゴリー設定モーダル（建物種別ベース・最大12個） */}
       <LocationCategoryModal

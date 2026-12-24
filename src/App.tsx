@@ -6,6 +6,7 @@ import { BasicInfoModal } from './components/BasicInfoModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { AllTextModal } from './components/AllTextModal';
 import { AllTextPreviewPanel } from './components/AllTextPreviewPanel';
+import { UpdateNoticeModal } from './components/UpdateNoticeModal';
 import { getTabName } from './utils/tabUtils';
 
 const STORAGE_KEY_TABS = 'btn_text_gen_tabs_v4';
@@ -14,7 +15,8 @@ const STORAGE_KEY_CUSTOM_BUTTONS = 'btn_text_gen_custom_buttons_v5';
 const STORAGE_KEY_INTERNAL_CUSTOM_BUTTONS = 'btn_text_gen_internal_custom_buttons_v8';
 const STORAGE_KEY_EXTERNAL_CUSTOM_BUTTONS = 'btn_text_gen_external_custom_buttons_v3';
 const STORAGE_KEY_INCLINATION_CUSTOM_BUTTONS = 'btn_text_gen_inclination_custom_buttons_v1';
-const STORAGE_KEY_DIRECTION_INPUT_MODE = 'btn_text_gen_direction_input_mode_v1';
+const STORAGE_KEY_UPDATE_NOTICE_20261224 = 'btn_text_gen_update_notice_20261224_v1';
+const STORAGE_KEY_LANDSCAPE_MODE = 'btn_text_gen_landscape_mode_v1';
 
 export const VOICE_INPUT_INTERNAL_CONFIG: CustomButtonConfig = {
   id: 'btn-voice-internal',
@@ -338,28 +340,46 @@ export const App: React.FC = () => {
   const [isAddTabModalOpen, setIsAddTabModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isAllTextOpen, setIsAllTextOpen] = useState(false);
-
-  // 方位グループ入力方式 ('buttons' | 'radial')
-  const [directionInputMode, setDirectionInputMode] = useState<'buttons' | 'radial'>(() => {
+  const [isUpdateNoticeOpen, setIsUpdateNoticeOpen] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_DIRECTION_INPUT_MODE);
-      if (saved === 'radial' || saved === 'buttons') return saved;
+      return localStorage.getItem(STORAGE_KEY_UPDATE_NOTICE_20261224) !== 'dismissed';
+    } catch (e) {
+      return false;
+    }
+  });
+
+  const handleCloseUpdateNotice = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY_UPDATE_NOTICE_20261224, 'dismissed');
     } catch (e) {
       // ignore
     }
-    return 'buttons';
+    setIsUpdateNoticeOpen(false);
+  };
+
+  // 横持ちモード（2カラム・コンパクトレイアウト）
+  const [isLandscapeMode, setIsLandscapeMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_LANDSCAPE_MODE) === 'true';
+    } catch (e) {
+      return false;
+    }
   });
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY_DIRECTION_INPUT_MODE, directionInputMode);
+      localStorage.setItem(STORAGE_KEY_LANDSCAPE_MODE, String(isLandscapeMode));
     } catch (e) {
       // ignore
     }
-  }, [directionInputMode]);
+    document.body.classList.toggle('landscape-mode', isLandscapeMode);
+    return () => {
+      document.body.classList.remove('landscape-mode');
+    };
+  }, [isLandscapeMode]);
 
-  const handleToggleDirectionInputMode = () => {
-    setDirectionInputMode((prev) => (prev === 'buttons' ? 'radial' : 'buttons'));
+  const handleToggleLandscapeMode = () => {
+    setIsLandscapeMode((prev) => !prev);
   };
 
   // localStorage 同期
@@ -786,8 +806,8 @@ export const App: React.FC = () => {
         }}
         currentSelection={currentSelection}
         onChangeSelection={handleChangeSelection}
-        directionInputMode={directionInputMode}
-        onToggleDirectionInputMode={handleToggleDirectionInputMode}
+        isLandscapeMode={isLandscapeMode}
+        onToggleLandscapeMode={handleToggleLandscapeMode}
       />
 
       {/* メイン操作エリア */}
@@ -804,7 +824,7 @@ export const App: React.FC = () => {
             onChangeInternalCustomButtons={setInternalCustomButtons}
             onChangeExternalCustomButtons={setExternalCustomButtons}
             onChangeInclinationCustomButtons={setInclinationCustomButtons}
-            directionInputMode={directionInputMode}
+            isLandscapeMode={isLandscapeMode}
           />
           {/* TOP画面最下部: 全行プレビューエリア */}
           <AllTextPreviewPanel
@@ -877,6 +897,11 @@ export const App: React.FC = () => {
           basicInfo={activeTab.basicInfo}
         />
       )}
+      {/* モーダル: 仕様変更のお知らせ（初回起動時1回のみ表示） */}
+      <UpdateNoticeModal
+        isOpen={isUpdateNoticeOpen}
+        onClose={handleCloseUpdateNotice}
+      />
     </>
   );
 };

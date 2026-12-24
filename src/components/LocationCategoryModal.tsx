@@ -3,8 +3,6 @@ import { X, Plus, Trash2, Check, ChevronLeft, ChevronRight, FolderCog, Edit2 } f
 import { LocationCategoryConfig, KANA_GROUPS, KanaGroup } from '../types';
 import { detectKanaGroup } from '../utils/kanaUtils';
 
-export const MAX_LOCATIONS_PER_CATEGORY = 12;
-
 interface LocationCategoryModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -65,7 +63,6 @@ export const LocationCategoryModal: React.FC<LocationCategoryModalProps> = ({
   if (!isOpen || !currentCat) return null;
 
   const currentCount = currentCat.locations.length;
-  const isAtLimit = currentCount >= MAX_LOCATIONS_PER_CATEGORY;
 
   const updateCurrentLocations = (nextLocations: string[]) => {
     onChangeCategories(
@@ -80,10 +77,6 @@ export const LocationCategoryModal: React.FC<LocationCategoryModalProps> = ({
     if (currentCat.locations.includes(locName)) {
       updateCurrentLocations(currentCat.locations.filter((l) => l !== locName));
     } else {
-      if (currentCat.locations.length >= MAX_LOCATIONS_PER_CATEGORY) {
-        setLimitNotice(`1カテゴリーに登録できる場所は最大${MAX_LOCATIONS_PER_CATEGORY}個までです。`);
-        return;
-      }
       updateCurrentLocations([...currentCat.locations, locName]);
     }
   };
@@ -153,11 +146,7 @@ export const LocationCategoryModal: React.FC<LocationCategoryModalProps> = ({
     }
 
     if (!currentCat.locations.includes(trimmed)) {
-      if (currentCat.locations.length >= MAX_LOCATIONS_PER_CATEGORY) {
-        setLimitNotice(`場所ボタンは登録しましたが、カテゴリーは上限(${MAX_LOCATIONS_PER_CATEGORY}個)のため追加されませんでした。`);
-      } else {
-        updateCurrentLocations([...currentCat.locations, trimmed]);
-      }
+      updateCurrentLocations([...currentCat.locations, trimmed]);
     }
     setNewLocationName('');
   };
@@ -256,7 +245,7 @@ export const LocationCategoryModal: React.FC<LocationCategoryModalProps> = ({
                         color: isActive ? '#ffffff' : '#475569',
                       }}
                     >
-                      {cat.locations.length}/{MAX_LOCATIONS_PER_CATEGORY}
+                      {cat.locations.length}
                     </span>
                   </button>
                 );
@@ -351,7 +340,7 @@ export const LocationCategoryModal: React.FC<LocationCategoryModalProps> = ({
               ) : (
                 <>
                   <div style={{ fontWeight: 'bold', fontSize: '0.92rem', color: '#0f172a' }}>
-                    「{currentCat.name}」の割当済み場所（{currentCount} / {MAX_LOCATIONS_PER_CATEGORY}）
+                    「{currentCat.name}」の割当済み場所（{currentCount}件）
                   </div>
                   <div style={{ display: 'flex', gap: '4px' }}>
                     <button
@@ -515,7 +504,6 @@ export const LocationCategoryModal: React.FC<LocationCategoryModalProps> = ({
                     key={loc}
                     type="button"
                     onClick={() => handleToggleLocation(loc)}
-                    disabled={!isAssigned && isAtLimit}
                     style={{
                       padding: '7px 6px',
                       fontSize: '0.82rem',

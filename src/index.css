@@ -808,3 +808,116 @@ button.btn-danger:active {
     transform: translateY(0);
   }
 }
+
+/* =========================================================
+   横持ちモード（2カラム・省スペースレイアウト）
+   ========================================================= */
+body.landscape-mode #root {
+  max-width: 1200px;
+}
+
+body.landscape-mode .header-row-1 {
+  padding: 2px 8px;
+}
+
+body.landscape-mode .header-row-text {
+  padding: 2px 8px;
+}
+
+body.landscape-mode .generated-text-box {
+  font-size: 0.85rem;
+  padding: 3px 8px;
+  min-height: 26px;
+}
+
+body.landscape-mode .header-controls-wrapper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #f8fafc;
+}
+
+body.landscape-mode .header-row-navigation {
+  flex: 1 1 250px;
+  padding: 3px 8px;
+  border-bottom: none;
+  background-color: transparent;
+}
+
+body.landscape-mode .header-row-3 {
+  flex: 0 1 auto;
+  padding: 3px 8px;
+  background-color: transparent;
+}
+
+body.landscape-mode .nav-btn,
+body.landscape-mode .header-row-navigation .confirm-btn {
+  padding: 5px 10px;
+  font-size: 0.82rem;
+}
+
+body.landscape-mode .line-indicator {
+  font-size: 0.82rem;
+  min-width: 66px;
+  padding: 0 4px;
+}
+
+body.landscape-mode .main-content {
+  padding: 6px 8px;
+  gap: 8px;
+}
+
+body.landscape-mode .main-content section {
+  padding: 7px 9px !important;
+}
+
+body.landscape-mode .button-grid-3 .btn {
+  height: 40px !important;
+}
+
+@media (min-width: 820px) {
+  body.landscape-mode .button-grid-3 {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+}
+
+.portrait-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.landscape-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.landscape-sub-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.landscape-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.landscape-mode .survey-title {
+  display: none;
+}
+
+@media (max-width: 559px) {
+  .landscape-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+  }
+}

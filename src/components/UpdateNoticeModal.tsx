@@ -113,7 +113,7 @@ export const UpdateNoticeModal: React.FC<UpdateNoticeModalProps> = ({ isOpen, on
                 4. 横持ちモード（2カラムレイアウト）の追加
               </div>
               <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '2px' }}>
-                ヘッダーの「横持ち」ボタンで、階数・場所・方向（左）と部位・損傷（右）を並べた2カラム表示に切り替えられ、縦スクロールを大幅に減らせます。
+                ヘッダーの「横持ち」ボタンで、階数・場所・部位（左）と方向・損傷（右）を並べた2カラム表示に切り替えられ、縦スクロールを大幅に減らせます。
               </div>
             </div>
           </div>

@@ -921,3 +921,139 @@ body.landscape-mode .survey-title {
     gap: 6px;
   }
 }
+
+/* =========================================================
+   横持ちモード：確認モーダル & コピー形式選択モーダル
+   ========================================================= */
+body.landscape-mode .modal-overlay {
+  padding: 8px;
+}
+
+/* 確認モーダル（AllTextModal） */
+body.landscape-mode .all-text-modal-card {
+  max-width: min(94vw, 860px) !important;
+  height: 92vh;
+  max-height: 92vh;
+  padding: 10px 14px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+body.landscape-mode .all-text-modal-card .modal-header {
+  padding-bottom: 6px;
+  flex-shrink: 0;
+}
+
+body.landscape-mode .all-text-modal-card .modal-header h3 {
+  font-size: 1rem;
+}
+
+body.landscape-mode .all-text-modal-body {
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
+  overflow: hidden;
+}
+
+body.landscape-mode .all-text-modal-card .all-text-list {
+  flex: 1;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 6px !important;
+  gap: 4px !important;
+}
+
+body.landscape-mode .all-text-modal-card .modal-footer {
+  padding-top: 8px;
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+body.landscape-mode .all-text-modal-card .modal-footer button {
+  padding: 8px 10px;
+}
+
+/* コピー形式選択モーダル（CopyFormatModal） */
+body.landscape-mode .copy-format-modal-card {
+  max-width: min(94vw, 760px) !important;
+  max-height: 92vh;
+  padding: 10px 14px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+body.landscape-mode .copy-format-header {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between;
+  gap: 10px !important;
+  padding-bottom: 8px !important;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+body.landscape-mode .copy-format-title-row {
+  display: contents !important;
+}
+
+body.landscape-mode .copy-format-title-row h3 {
+  order: 1;
+  font-size: 1rem !important;
+  white-space: nowrap;
+  margin-right: auto !important;
+}
+
+body.landscape-mode .copy-format-number-settings {
+  order: 2;
+  padding: 4px 10px !important;
+  gap: 10px !important;
+  flex-shrink: 0;
+}
+
+body.landscape-mode .copy-format-close-btn {
+  order: 3;
+  flex-shrink: 0;
+}
+
+body.landscape-mode .copy-format-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 8px;
+}
+
+body.landscape-mode .copy-format-desc {
+  display: none;
+}
+
+body.landscape-mode .copy-format-options {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+body.landscape-mode .copy-format-options label {
+  padding: 7px 10px !important;
+}
+
+body.landscape-mode .copy-format-buttons {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px !important;
+  margin-top: 0 !important;
+}
+
+body.landscape-mode .copy-format-buttons button {
+  padding: 10px 10px !important;
+  height: 100%;
+  justify-content: center;
+}
+
+body.landscape-mode .copy-format-footer {
+  padding-top: 8px;
+  margin-top: 0 !important;
+  flex-shrink: 0;
+}
+
+body.landscape-mode .copy-format-footer button {
+  padding: 7px 10px;
+}

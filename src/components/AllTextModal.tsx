@@ -99,7 +99,7 @@ export const AllTextModal: React.FC<AllTextModalProps> = ({
   return (
     <>
       <div className="modal-overlay" onClick={onClose}>
-        <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
+        <div className="modal-card all-text-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
           <div className="modal-header">
             <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <FileText size={20} />
@@ -114,8 +114,8 @@ export const AllTextModal: React.FC<AllTextModalProps> = ({
             </button>
           </div>
 
-          <div className="modal-body">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+          <div className="modal-body all-text-modal-body">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }}>
               <p style={{ fontSize: '0.85rem', color: '#555', margin: 0 }}>
                 全 {lines.length} 行のデータ一覧です。行をタップすると飛べます。
               </p>
@@ -132,6 +132,7 @@ export const AllTextModal: React.FC<AllTextModalProps> = ({
             </div>
 
             <div
+              className="all-text-list"
               style={{
                 backgroundColor: '#f8f9fa',
                 border: '2px solid var(--border-color)',

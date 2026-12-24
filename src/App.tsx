@@ -825,6 +825,9 @@ export const App: React.FC = () => {
             onChangeExternalCustomButtons={setExternalCustomButtons}
             onChangeInclinationCustomButtons={setInclinationCustomButtons}
             isLandscapeMode={isLandscapeMode}
+            onCopyPrevLine={handleCopyPrevLine}
+            onCopySameRoom={handleCopySameRoom}
+            canCopyPrev={activeTab ? activeTab.currentLineIndex > 0 : false}
           />
           {/* TOP画面最下部: 全行プレビューエリア */}
           <AllTextPreviewPanel

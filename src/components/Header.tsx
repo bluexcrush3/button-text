@@ -256,17 +256,19 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* 「部屋同じ」ボタン（方位以外を前回からコピー） */}
-              <button
-                type="button"
-                className="btn-copy-prev"
-                onClick={onCopySameRoom}
-                disabled={!canCopyPrev}
-                title="1つ前の行のボタン選択（方位以外）をコピー"
-              >
-                <Copy size={13} />
-                部屋同じ
-              </button>
+              {/* 「部屋同じ」ボタン（方位以外を前回からコピー、横持ちモード時はメインバー左端へ移動） */}
+              {!isLandscapeMode && (
+                <button
+                  type="button"
+                  className="btn-copy-prev"
+                  onClick={onCopySameRoom}
+                  disabled={!canCopyPrev}
+                  title="1つ前の行のボタン選択（方位以外）をコピー"
+                >
+                  <Copy size={13} />
+                  部屋同じ
+                </button>
+              )}
 
               {/* 一括音声入力ボタン（傾斜モードなら傾音声、それ以外はW音声） */}
               {currentSelection && onChangeSelection && (
@@ -294,17 +296,19 @@ export const Header: React.FC<HeaderProps> = ({
                 <Plus size={16} />
               </button>
 
-              {/* 「前回と同じ」ボタン */}
-              <button
-                type="button"
-                className="btn-copy-prev"
-                onClick={onCopyPrevLine}
-                disabled={!canCopyPrev}
-                title="1つ前の行のボタン選択をそのままコピー"
-              >
-                <Copy size={13} />
-                前回と同じ
-              </button>
+              {/* 「前回と同じ」ボタン（横持ちモード時はメインバー左端へ移動） */}
+              {!isLandscapeMode && (
+                <button
+                  type="button"
+                  className="btn-copy-prev"
+                  onClick={onCopyPrevLine}
+                  disabled={!canCopyPrev}
+                  title="1つ前の行のボタン選択をそのままコピー"
+                >
+                  <Copy size={13} />
+                  前回と同じ
+                </button>
+              )}
             </div>
           </div>
         )}

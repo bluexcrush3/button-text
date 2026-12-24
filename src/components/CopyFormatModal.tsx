@@ -53,9 +53,9 @@ export const CopyFormatModal: React.FC<CopyFormatModalProps> = ({
 
     return (
         <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+            <div className="modal-card copy-format-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
                 <div
-                    className="modal-header"
+                    className="modal-header copy-format-header"
                     style={{
                         display: 'flex',
                         flexDirection: 'column',
@@ -64,13 +64,14 @@ export const CopyFormatModal: React.FC<CopyFormatModalProps> = ({
                         paddingBottom: '12px',
                     }}
                 >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                    <div className="copy-format-title-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
                         <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, fontSize: '1.15rem' }}>
                             <Copy size={20} color="#0d6efd" />
                             コピー形式の選択
                         </h3>
                         <button
                             type="button"
+                            className="copy-format-close-btn"
                             onClick={onClose}
                             style={{ padding: '4px 8px', border: 'none', background: 'none', cursor: 'pointer' }}
                         >
@@ -80,6 +81,7 @@ export const CopyFormatModal: React.FC<CopyFormatModalProps> = ({
 
                     {/* 開始番号・傾斜点設定エリア */}
                     <div
+                        className="copy-format-number-settings"
                         style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -154,13 +156,14 @@ export const CopyFormatModal: React.FC<CopyFormatModalProps> = ({
                     </div>
                 </div>
 
-                <div className="modal-body">
-                    <p style={{ fontSize: '0.9rem', color: '#444' }}>
+                <div className="modal-body copy-format-body">
+                    <p className="copy-format-desc" style={{ fontSize: '0.9rem', color: '#444' }}>
                         クリップボードにコピーする区切り文字の形式を選択してください。
                     </p>
 
                     {/* 全て現場 & 現況挿入 チェックボックス（横並び） */}
                     <div
+                        className="copy-format-options"
                         style={{
                             display: 'grid',
                             gridTemplateColumns: '1fr 1fr',
@@ -236,7 +239,7 @@ export const CopyFormatModal: React.FC<CopyFormatModalProps> = ({
                         </label>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px' }}>
+                    <div className="copy-format-buttons" style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px' }}>
                         <button
                             type="button"
                             className="selected"
@@ -310,7 +313,7 @@ export const CopyFormatModal: React.FC<CopyFormatModalProps> = ({
                     </div>
                 </div>
 
-                <div className="modal-footer" style={{ marginTop: '4px' }}>
+                <div className="modal-footer copy-format-footer" style={{ marginTop: '4px' }}>
                     <button type="button" onClick={onClose}>
                         キャンセル
                     </button>

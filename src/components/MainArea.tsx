@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { LineSelection, SurveyType, DamageItem, CustomButtonConfig, CustomButtonCategory, VoiceInputItem, LocationCategoryConfig } from '../types';
-import { MapPin, Compass, Box, AlertCircle, Plus, Minus, RotateCcw, FileText, GripVertical, Mic, Layers, ChevronDown, ChevronUp, StickyNote, Settings } from 'lucide-react';
+import { MapPin, Compass, Box, AlertCircle, Plus, Minus, RotateCcw, FileText, GripVertical, Mic, Layers, ChevronDown, ChevronUp, StickyNote, Settings, Copy } from 'lucide-react';
 import { VoiceInputModal } from './VoiceInputModal';
 import { OpenFailureModal } from './OpenFailureModal';
 import { SituationHouseModal } from './SituationHouseModal';
@@ -21,6 +21,9 @@ interface MainAreaProps {
   onChangeExternalCustomButtons: (newButtons: CustomButtonConfig[]) => void;
   onChangeInclinationCustomButtons: (newButtons: CustomButtonConfig[]) => void;
   isLandscapeMode?: boolean;
+  onCopyPrevLine?: () => void;
+  onCopySameRoom?: () => void;
+  canCopyPrev?: boolean;
 }
 
 const DEFAULT_LOCATION_OPTIONS = ['建物', '外構', '土間', '塀', '植込', '擁壁'];
@@ -171,6 +174,9 @@ export const MainArea: React.FC<MainAreaProps> = ({
   onChangeExternalCustomButtons,
   onChangeInclinationCustomButtons,
   isLandscapeMode = false,
+  onCopyPrevLine,
+  onCopySameRoom,
+  canCopyPrev = false,
 }) => {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isOpenFailureModalOpen, setIsOpenFailureModalOpen] = useState(false);
@@ -3234,7 +3240,35 @@ export const MainArea: React.FC<MainAreaProps> = ({
       {/* モード切替エリア & クリアボタン */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid var(--border-color)', paddingBottom: '10px', marginBottom: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {/* 横持ちモード時のみ、「前回と同じ」「部屋同じ」をモード切替行の一番左に配置 */}
+            {isLandscapeMode && onCopyPrevLine && (
+              <button
+                type="button"
+                className="btn-copy-prev"
+                onClick={onCopyPrevLine}
+                disabled={!canCopyPrev}
+                title="1つ前の行のボタン選択をそのままコピー"
+                style={{ padding: '6px 10px', fontSize: '0.82rem' }}
+              >
+                <Copy size={13} />
+                前回と同じ
+              </button>
+            )}
+            {isLandscapeMode && onCopySameRoom && (
+              <button
+                type="button"
+                className="btn-copy-prev"
+                onClick={onCopySameRoom}
+                disabled={!canCopyPrev}
+                title="1つ前の行のボタン選択（方位以外）をコピー"
+                style={{ padding: '6px 10px', fontSize: '0.82rem' }}
+              >
+                <Copy size={13} />
+                部屋同じ
+              </button>
+            )}
+
             {(['外部', '内部', '傾斜'] as SurveyType[]).map((m) => {
               const isSelected = currentMode === m;
               return (
@@ -3482,14 +3516,14 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 内部用 場所グループ（場所カテゴリー） & ③ 方向グループ */}
+          {/* ② 内部用 場所グループ（場所カテゴリー） & ③ 方向/④ 部位（横持ち時は部位と方位を入れ替え） */}
           {renderCategorizedLocationSection()}
-          {renderDirectionGroupSection()}
+          {isLandscapeMode ? renderPartGroupSection(false) : renderDirectionGroupSection()}
             </div>
             <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
 
-          {/* ④ 部位グループ */}
-          {renderPartGroupSection(false)}
+          {/* ④ 部位/③ 方向（横持ち時は部位と方位を入れ替え） */}
+          {isLandscapeMode ? renderDirectionGroupSection() : renderPartGroupSection(false)}
 
           {/* ⑤ 内部用 損傷グループ */}
           <section
@@ -4235,14 +4269,14 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 傾斜用 場所グループ（場所カテゴリー） & ③ 方向グループ */}
+          {/* ② 傾斜用 場所グループ（場所カテゴリー） & ③ 方向/④ 部位（横持ち時は部位と方位を入れ替え） */}
           {renderCategorizedLocationSection()}
-          {renderDirectionGroupSection()}
+          {isLandscapeMode ? renderPartGroupSection(false) : renderDirectionGroupSection()}
             </div>
             <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
 
-          {/* ④ 部位グループ */}
-          {renderPartGroupSection(false)}
+          {/* ④ 部位/③ 方向（横持ち時は部位と方位を入れ替え） */}
+          {isLandscapeMode ? renderDirectionGroupSection() : renderPartGroupSection(false)}
 
           {/* ④ 傾斜数値入力セクション（数値1 / 数値2） */}
           <section
@@ -4899,14 +4933,14 @@ export const MainArea: React.FC<MainAreaProps> = ({
             {renderCustomButtonsForCategory('階数', { height: '38px', fontSize: '0.9rem', fontWeight: 'bold' }, 'repeat(4, 1fr)', isFloorDisabled)}
           </section>
 
-          {/* ② 外部用 場所グループ & ③ 方向グループ */}
+          {/* ② 外部用 場所グループ & ③ 方向/④ 部位（横持ち時は部位と方位を入れ替え） */}
           {renderExternalLocationGroupSection()}
-          {renderDirectionGroupSection()}
+          {isLandscapeMode ? renderPartGroupSection(true) : renderDirectionGroupSection()}
             </div>
             <div className={isLandscapeMode ? 'landscape-col' : 'portrait-stack'}>
 
-          {/* ④ 部位グループ */}
-          {renderPartGroupSection(true)}
+          {/* ④ 部位/③ 方向（横持ち時は部位と方位を入れ替え） */}
+          {isLandscapeMode ? renderDirectionGroupSection() : renderPartGroupSection(true)}
 
           {/* ⑤ 損傷グループ */}
           <section
